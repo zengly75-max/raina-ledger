@@ -190,6 +190,12 @@
       promoNoiseOrder.length === 1 && promoNoiseOrder[0].merchant === '优衣库官方旗舰店' && promoNoiseOrder[0].amount === 199
     );
 
+    const arrowWithStatusOrder = parseNotificationBatch('霸王茶姬旗舰店 > 已完成\n7天无理由退货\n申请退款\n实付款 ¥36.00');
+    assert(
+      '箭头左边商户+右边状态+申请退款不误判：支出 霸王茶姬旗舰店 36.00',
+      arrowWithStatusOrder.length === 1 && arrowWithStatusOrder[0].type === 'expense' && arrowWithStatusOrder[0].merchant === '霸王茶姬旗舰店' && arrowWithStatusOrder[0].amount === 36
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

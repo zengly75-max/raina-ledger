@@ -361,7 +361,7 @@ function cleanOcrNoise(text) {
     .map((line) =>
       line
         .replace(
-          /(?:已领\s*\d+(?:\.\d+)?\s*元券?|返\s*\d+(?:\.\d+)?\s*元券?|评价领\s*\d*(?:\.\d+)?\s*元?券?|评价得\s*\d+(?:\.\d+)?\s*元券?|约降\s*\d+(?:\.\d+)?\s*元|降价\s*\d+(?:\.\d+)?\s*元|已省\s*\d+(?:\.\d+)?\s*元|立省\s*\d+(?:\.\d+)?\s*元|补贴\s*\d+(?:\.\d+)?\s*元|评价可帮助\d*人?选购?|评价可领|写评价|穿着感受还?满意吗|使用感受|还满意吗|满意吗|可叠加使用|商品好不好[，,]?\s*评价一下|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/g,
+          /(?:已领\s*\d+(?:\.\d+)?\s*元券?|返\s*\d+(?:\.\d+)?\s*元券?|评价领\s*\d*(?:\.\d+)?\s*元?券?|评价得\s*\d+(?:\.\d+)?\s*元券?|收藏领\s*\d*(?:\.\d+)?\s*元?券?|约降\s*\d+(?:\.\d+)?\s*元|降价\s*\d+(?:\.\d+)?\s*元|已省\s*\d+(?:\.\d+)?\s*元|立省\s*\d+(?:\.\d+)?\s*元|补贴\s*\d+(?:\.\d+)?\s*元|评价可帮助\d*人?选购?|评价可领|写评价|穿着感受还?满意吗|使用感受|还满意吗|满意吗|可叠加使用|商品好不好[，,]?\s*评价一下|\d{1,2}:\d{2}\s*后配送|后配送|接受预订|准时达|免配送费|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/g,
           ' '
         )
         .trim()
@@ -501,7 +501,7 @@ export function parseNotificationText(text) {
     !ignoreLineRe.test(l) &&
     !/^[0-9.:：]/.test(l) &&
     !/^(?:支付方式|店铺优惠|商品优惠|平台优惠|商家优惠|优惠|满减)/.test(l) &&
-    !/评价领|评价得|评价可|写评价|满意吗|穿着感受|约降|降价|已省|立省|可领|可返|再来一单|再买一单|申请售后|申请退款|退货退款|联系商家|查看物流|商品总价|实付款|确认收货后付款|订单编号|下单时间|极速退款|无理由退货|已付款|买家已付款|卖家已发货|待付款|待发货|待收货|待评价|已收货|已完成|交易成功|交易关闭|支付成功|付款成功|收支分析|收支统计|自动扣款|免密支付|接受预订|轻点背面|等待确认收货|等等确认收货|份额确认中/.test(
+    !/评价领|评价得|评价可|收藏领|后配送|接受预订|准时达|写评价|满意吗|穿着感受|约降|降价|已省|立省|可领|可返|再来一单|再买一单|申请售后|申请退款|退货退款|联系商家|查看物流|商品总价|实付款|确认收货后付款|订单编号|下单时间|极速退款|无理由退货|已付款|买家已付款|卖家已发货|待付款|待发货|待收货|待评价|已收货|已完成|交易成功|交易关闭|支付成功|付款成功|收支分析|收支统计|自动扣款|免密支付|轻点背面|等待确认收货|等等确认收货|份额确认中/.test(
       l
     ) &&
     /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l);
@@ -687,9 +687,55 @@ export function parseNotificationBatch(text) {
       cleanedInput
     );
   if (!isSingleOrderDetail && lines.length >= 4 && amountLineIndices.length >= 2) {
+    // 检测是否为 iOS OCR 左右分栏错列：多个金额行连续堆在一起（间隔 <= 1 行）
+    let consecutiveAmountCount = 0;
+    for (let k = 1; k < amountLineIndices.length; k += 1) {
+      if (amountLineIndices[k] - amountLineIndices[k - 1] <= 1) {
+        consecutiveAmountCount += 1;
+      }
+    }
+
+    const pureTimeLineRe = /^(?:今天|昨天|前天|\d{1,2}[月/-]\d{1,2}[日号]?)\s*\d{1,2}:\d{2}(?::\d{2})?$/;
+
+    if (consecutiveAmountCount >= 1) {
+      // 左右分栏配对模式：左栏按时间行切分成“商户+时间”块，与右栏金额行按顺序配对
+      const leftLines = lines.slice(0, amountLineIndices[0]);
+      const leftBlocks = [];
+      let blockStart = 0;
+      leftLines.forEach((l, i) => {
+        if (pureTimeLineRe.test(l)) {
+          leftBlocks.push(leftLines.slice(blockStart, i + 1).join('\n'));
+          blockStart = i + 1;
+        }
+      });
+
+      const rightAmounts = amountLineIndices.map((idx) => lines[idx]);
+      if (leftBlocks.length >= 2 && leftBlocks.length === rightAmounts.length) {
+        const paired = [];
+        for (let i = 0; i < leftBlocks.length; i += 1) {
+          if (!/-[0-9]+/.test(rightAmounts[i])) continue; // 跳过非负数的收益/理财
+          const rec = parseNotificationText(`${leftBlocks[i]}\n${rightAmounts[i]}`);
+          if (rec) paired.push(rec);
+        }
+        if (paired.length > 0) return paired;
+      } else if (leftBlocks.length >= 2) {
+        // 若右栏只有负号支出金额，将非理财左栏块与负号金额配对
+        const validLeft = leftBlocks.filter((b) => !/收益发放|投资理财|蚂蚁财富|余额宝/.test(b));
+        const negAmounts = rightAmounts.filter((a) => /-[0-9]+/.test(a));
+        const pairLen = Math.min(validLeft.length, negAmounts.length);
+        if (pairLen >= 1) {
+          const paired = [];
+          for (let i = 0; i < pairLen; i += 1) {
+            const rec = parseNotificationText(`${validLeft[i]}\n${negAmounts[i]}`);
+            if (rec) paired.push(rec);
+          }
+          if (paired.length > 0) return paired;
+        }
+      }
+    }
+
     const blocks = [];
     let prevEnd = 0;
-    const pureTimeLineRe = /^(?:今天|昨天|前天|\d{1,2}[月/-]\d{1,2}[日号]?)\s*\d{1,2}:\d{2}(?::\d{2})?$/;
     for (const idx of amountLineIndices) {
       // 向上取最多 6 行，若金额行紧邻的下一行是纯时间行（OCR左右列错行），一并纳入本笔交易
       const sliceStart = Math.max(prevEnd, idx - 6);

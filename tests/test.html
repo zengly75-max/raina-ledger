@@ -286,6 +286,22 @@
       swappedAmountAndTime.length === 2 && swappedAmountAndTime[0].date.endsWith('-12-04') && swappedAmountAndTime[0].time === '09:05' && swappedAmountAndTime[1].date.endsWith('-12-03')
     );
 
+    const alipayTwoColumnOcr = parseNotificationBatch(
+      '邻里手打柠檬茶\n今天 00:22\n余额宝-收益发放\n昨天 06:26\n苹果礼品卡\n昨天 02:34\n黄饷咖喱蛋包饭\n12-04 13:43\n-7.80\n0.21\n-177.00\n-32.65'
+    );
+    assert(
+      '支付宝左右分栏OCR错列：精准配对商户、真实时间与金额且跳过0.21收益',
+      alipayTwoColumnOcr.length === 3 && alipayTwoColumnOcr[0].merchant === '邻里手打柠檬茶' && alipayTwoColumnOcr[1].merchant === '苹果礼品卡' && alipayTwoColumnOcr[1].amount === 177 && alipayTwoColumnOcr[2].date.endsWith('-12-04')
+    );
+
+    const meituanSubTextNoise = parseNotificationBatch(
+      '杨哥柳州螺蛳粉(茶光店) > 已完成\n11:20后配送\n收藏领3元券\n¥27.87'
+    );
+    assert(
+      '美团屏蔽后配送与收藏领：商户为杨哥柳州螺蛳粉(茶光店)',
+      meituanSubTextNoise.length === 1 && meituanSubTextNoise[0].merchant === '杨哥柳州螺蛳粉(茶光店)' && meituanSubTextNoise[0].amount === 27.87
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

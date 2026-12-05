@@ -7,8 +7,27 @@ const DB_NAME = 'RainaLedgerDB';
 const DB_VERSION = 1;
 const STORE_RECORDS = 'records';
 const STORE_SETTINGS = 'settings';
+const LS_FALLBACK_KEY = 'raina_ledger_records_backup_v1';
 
 let dbInstance = null;
+
+function saveFallback(records) {
+  try {
+    localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(records));
+  } catch {
+    // 忽略容量限制
+  }
+}
+
+function loadFallback() {
+  try {
+    const raw = localStorage.getItem(LS_FALLBACK_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
 
 export function openDB() {
   if (dbInstance) {
@@ -45,7 +64,15 @@ export async function getAllRecords() {
     const store = tx.objectStore(STORE_RECORDS);
     const req = store.getAll();
     req.onsuccess = () => {
-      const list = req.result || [];
+      let list = req.result || [];
+      if (list.length === 0) {
+        const fb = loadFallback();
+        if (fb.length > 0) {
+          list = fb;
+        }
+      } else {
+        saveFallback(list);
+      }
       list.sort((a, b) => b.timestamp - a.timestamp);
       resolve(list);
     };
@@ -59,7 +86,12 @@ export async function putRecord(record) {
     const tx = db.transaction(STORE_RECORDS, 'readwrite');
     const store = tx.objectStore(STORE_RECORDS);
     const req = store.put(record);
-    req.onsuccess = () => resolve(record);
+    req.onsuccess = () => {
+      const fb = loadFallback().filter((r) => r.id !== record.id);
+      fb.push(record);
+      saveFallback(fb);
+      resolve(record);
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -91,7 +123,18 @@ export async function bulkInsertWithDedup(records) {
       };
     }
 
-    tx.oncomplete = () => resolve({ inserted, skipped });
+    tx.oncomplete = () => {
+      const fb = loadFallback();
+      const seen = new Set(fb.map((r) => r.dedupKey));
+      for (const rec of records) {
+        if (!seen.has(rec.dedupKey)) {
+          fb.push(rec);
+          seen.add(rec.dedupKey);
+        }
+      }
+      saveFallback(fb);
+      resolve({ inserted, skipped });
+    };
     tx.onerror = () => reject(tx.error);
   });
 }
@@ -102,7 +145,10 @@ export async function deleteRecord(id) {
     const tx = db.transaction(STORE_RECORDS, 'readwrite');
     const store = tx.objectStore(STORE_RECORDS);
     const req = store.delete(id);
-    req.onsuccess = () => resolve();
+    req.onsuccess = () => {
+      saveFallback(loadFallback().filter((r) => r.id !== id));
+      resolve();
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -113,7 +159,10 @@ export async function clearAllRecords() {
     const tx = db.transaction(STORE_RECORDS, 'readwrite');
     const store = tx.objectStore(STORE_RECORDS);
     const req = store.clear();
-    req.onsuccess = () => resolve();
+    req.onsuccess = () => {
+      saveFallback([]);
+      resolve();
+    };
     req.onerror = () => reject(req.error);
   });
 }

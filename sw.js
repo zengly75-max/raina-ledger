@@ -1,4 +1,4 @@
-const CACHE_NAME = 'raina-ledger-v1.1.9';
+const CACHE_NAME = 'raina-ledger-v1.2.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -37,16 +37,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 联网优先拉取最新版本并更新离线缓存；断网时自动回退到本地缓存
+  // 秒开本地缓存（零卡顿），同时在后台静默拉取最新代码供下次使用
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }))
+    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+      const fetchPromise = fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || fetchPromise;
+    })
   );
 });

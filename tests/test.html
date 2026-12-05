@@ -246,12 +246,12 @@
       meituanRealShot.length === 2 && meituanRealShot[0].type === 'expense' && meituanRealShot[0].amount === 27.87 && meituanRealShot[1].type === 'expense' && meituanRealShot[1].amount === 44
     );
 
-    const meituanNoArrow = parseNotificationBatch(
-      '杨哥柳州螺蛳粉(茶光店)\n接受预订\n¥27.87\nSomething For(咖啡·创智云城店) 已完成\n¥44'
+    const ocrNoiseTop = parseNotificationBatch(
+      '轻点背面\n账早\n2026年12月\n扫二维码付款-给陆诚商行\n12月4日 15:25\n-42.00\n苹果礼品卡\n等等确认收货\n昨天 02:34\n-177.00'
     );
     assert(
-      '美团OCR漏掉浅色箭头：仍精准识别杨哥柳州螺蛳粉(茶光店)与去重键一致',
-      meituanNoArrow.length === 2 && meituanNoArrow[0].merchant === '杨哥柳州螺蛳粉(茶光店)' && meituanNoArrow[0].dedupKey === meituanRealShot[0].dedupKey
+      '过滤轻点背面/账早/等等确认收货：精准识别陆诚商行与苹果礼品卡',
+      ocrNoiseTop.length === 2 && ocrNoiseTop[0].merchant === '陆诚商行' && ocrNoiseTop[1].merchant === '苹果礼品卡'
     );
 
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;

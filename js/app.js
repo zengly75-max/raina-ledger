@@ -292,6 +292,11 @@ async function handleShortcutUrlParams() {
     if (rec) {
       await bulkInsertWithDedup([rec]);
       addedRecord = rec;
+    } else {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      const preview = text.trim() ? text.trim().slice(0, 80) : '（空内容）';
+      showToast(`⚠️ 未识别到消费金额，收到文本：${preview}`, 6000);
+      return;
     }
   }
 

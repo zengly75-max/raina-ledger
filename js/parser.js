@@ -295,11 +295,11 @@ export function parseNotificationText(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
 
-  // 提取金额（优先匹配带元/￥/¥/RMB的数字，其次匹配独立行或负号金额如 -28.00）
+  // 提取金额（支持：¥28.00、¥\n28.00、28.00元、-28.00、独立小数行 28.00）
   const amountMatch =
-    raw.match(/(?:¥|￥|RMB|人民币)\s*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
+    raw.match(/(?:¥|￥|RMB|人民币)[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
     raw.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*元/) ||
-    raw.match(/(?:^|\n|\s)-([0-9]+\.[0-9]{1,2})(?:\s|$)/) ||
+    raw.match(/(?:^|\n|\s)-([0-9]+(?:\.[0-9]{1,2})?)(?:\s|$)/) ||
     raw.match(/(?:^|\n)\s*([0-9]+\.[0-9]{2})\s*(?:\n|$)/);
   if (!amountMatch) return null;
 

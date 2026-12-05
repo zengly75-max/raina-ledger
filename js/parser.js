@@ -361,7 +361,7 @@ function cleanOcrNoise(text) {
     .map((line) =>
       line
         .replace(
-          /(?:已领\s*\d+(?:\.\d+)?\s*元券?|返\s*\d+(?:\.\d+)?\s*元券?|评价领\s*\d*(?:\.\d+)?\s*元?券?|评价得\s*\d+(?:\.\d+)?\s*元券?|收藏领\s*\d*(?:\.\d+)?\s*元?券?|约降\s*\d+(?:\.\d+)?\s*元|降价\s*\d+(?:\.\d+)?\s*元|已省\s*\d+(?:\.\d+)?\s*元|立省\s*\d+(?:\.\d+)?\s*元|补贴\s*\d+(?:\.\d+)?\s*元|评价可帮助\d*人?选购?|评价可领|写评价|穿着感受还?满意吗|使用感受|还满意吗|满意吗|可叠加使用|商品好不好[，,]?\s*评价一下|\d{1,2}:\d{2}\s*后配送|后配送|接受预订|准时达|免配送费|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/g,
+          /(?:已领\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|返\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|评价领\s*[¥￥]?\s*\d*(?:\.\d+)?\s*(?:元券?|元)?|评价得\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|收藏领\s*[¥￥]?\s*\d*(?:\.\d+)?\s*(?:元券?|元)?|约降\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|降价\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|已省\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|立省\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|补贴\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|评价可帮助\d*人?选购?|评价可领|写评价|穿着感受还?满意吗|使用感受|还满意吗|满意吗|可叠加使用|商品好不好[，,]?\s*评价一下|\d{1,2}:\d{2}\s*后配送|后配送|接受预订|准时达|免配送费|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/g,
           ' '
         )
         .trim()
@@ -434,11 +434,12 @@ export function parseNotificationText(text) {
   const amount = parseAmount(amountMatch[1]);
   if (amount <= 0) return null;
 
-  // 提取日期时间（优先匹配截屏中的真实交易时间，其次口语“昨天/前天/X月X日”）
+  // 提取日期时间（优先匹配截屏中的真实交易时间，支持 今天 HH:mm、昨天、前天、MM-DD HH:mm、M月D日 HH:mm）
   let dateTimeStr = '';
   const now = new Date();
   const fullDtMatch = raw.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/);
-  const mdTimeMatch = raw.match(/(\d{1,2})[月/-](\d{1,2})[日号]?(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/);
+  const mdWithTimeMatch = raw.match(/(\d{1,2})[月/-](\d{1,2})[日号]?\s+(\d{1,2}:\d{2}(?::\d{2})?)/);
+  const mdOnlyMatch = raw.match(/(\d{1,2})月(\d{1,2})[日号]?/);
 
   if (fullDtMatch) {
     const y = fullDtMatch[1];
@@ -450,6 +451,12 @@ export function parseNotificationText(text) {
       t = `${tParts[0].padStart(2, '0')}:${tParts[1].padStart(2, '0')}:${(tParts[2] || '00').padStart(2, '0')}`;
     }
     dateTimeStr = `${y}-${m}-${d} ${t}`;
+  } else if (/今天/.test(raw)) {
+    const hm = raw.match(/今天\s*(\d{1,2}):(\d{2})/);
+    if (hm) {
+      const t = `${hm[1].padStart(2, '0')}:${hm[2]}:00`;
+      dateTimeStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${t}`;
+    }
   } else if (/昨天/.test(raw)) {
     const d = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const hm = raw.match(/昨天\s*(\d{1,2}):(\d{2})/);
@@ -460,15 +467,16 @@ export function parseNotificationText(text) {
     const hm = raw.match(/前天\s*(\d{1,2}):(\d{2})/);
     const t = hm ? `${hm[1].padStart(2, '0')}:${hm[2]}:00` : '12:00:00';
     dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${t}`;
-  } else if (mdTimeMatch) {
-    const m = String(mdTimeMatch[1]).padStart(2, '0');
-    const d = String(mdTimeMatch[2]).padStart(2, '0');
-    let t = mdTimeMatch[3] || '12:00:00';
-    const tParts = t.split(':');
-    if (tParts.length >= 2) {
-      t = `${tParts[0].padStart(2, '0')}:${tParts[1].padStart(2, '0')}:${(tParts[2] || '00').padStart(2, '0')}`;
-    }
+  } else if (mdWithTimeMatch) {
+    const m = String(mdWithTimeMatch[1]).padStart(2, '0');
+    const d = String(mdWithTimeMatch[2]).padStart(2, '0');
+    const tParts = mdWithTimeMatch[3].split(':');
+    const t = `${tParts[0].padStart(2, '0')}:${tParts[1].padStart(2, '0')}:${(tParts[2] || '00').padStart(2, '0')}`;
     dateTimeStr = `${now.getFullYear()}-${m}-${d} ${t}`;
+  } else if (mdOnlyMatch) {
+    const m = String(mdOnlyMatch[1]).padStart(2, '0');
+    const d = String(mdOnlyMatch[2]).padStart(2, '0');
+    dateTimeStr = `${now.getFullYear()}-${m}-${d} 12:00:00`;
   }
 
   // 识别支付渠道（支持花呗、美团月付、抖音月付等）
@@ -757,14 +765,29 @@ export function parseNotificationBatch(text) {
     if (blocks.length > 0) return blocks;
   }
 
-  // 3. 多条语音或单行多条文本（每个片段自带金额与商户，单笔订单详情页不拆）
-  if (!isSingleOrderDetail && amountSegs.length >= 2) {
+  // 3. 多条语音或单行多条文本（禁止把多行截屏OCR误按单行拆碎成“日常消费”）
+  const isMultiLineScreen = lines.length >= 3 && /[¥￥]/.test(cleanedInput);
+  if (!isSingleOrderDetail && !isMultiLineScreen && amountSegs.length >= 2) {
     const results = [];
     for (const seg of amountSegs) {
       const rec = parseNotificationText(seg);
       if (rec) results.push(rec);
     }
     if (results.length > 0) return results;
+  }
+
+  // 3B. 若是多行订单页（无“>”也无“实付款”但有多个“¥xx”订单金额），按每个“¥”金额行向上取商户切块
+  if (!isSingleOrderDetail && lines.length >= 4 && amountLineIndices.length >= 2) {
+    const orderAmtBlocks = [];
+    let prevEnd = 0;
+    for (const idx of amountLineIndices) {
+      const sliceStart = Math.max(prevEnd, idx - 6);
+      const slice = lines.slice(sliceStart, idx + 1).join('\n');
+      prevEnd = idx + 1;
+      const rec = parseNotificationText(slice);
+      if (rec) orderAmtBlocks.push(rec);
+    }
+    if (orderAmtBlocks.length > 0) return orderAmtBlocks;
   }
 
   // 4. 单笔支付成功页 OCR 或单句语音

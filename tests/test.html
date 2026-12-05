@@ -302,6 +302,20 @@
       meituanSubTextNoise.length === 1 && meituanSubTextNoise[0].merchant === '杨哥柳州螺蛳粉(茶光店)' && meituanSubTextNoise[0].amount === 27.87
     );
 
+    const meituanNoArrowYuejiang = parseNotificationBatch(
+      '杨哥柳州螺蛳粉(茶光店)\n约降¥5\n¥27.87\nSomething For\n约降10\n¥44.00'
+    );
+    assert(
+      '美团无箭头+约降¥5/约降10：不拆出约降、不变日常消费',
+      meituanNoArrowYuejiang.length === 2 && meituanNoArrowYuejiang[0].merchant === '杨哥柳州螺蛳粉(茶光店)' && meituanNoArrowYuejiang[1].merchant === 'Something For'
+    );
+
+    const alipayTodayTime = parseNotificationText('7-11便利店\n今天 00:22\n-7.80');
+    assert(
+      '支付宝今天00:22+7-11商户名：时间准确为00:22而非7-11日期',
+      alipayTodayTime && alipayTodayTime.time === '00:22' && alipayTodayTime.merchant === '7-11便利店'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

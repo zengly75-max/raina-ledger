@@ -17,7 +17,7 @@
 
   <script type="module">
     import { classifyExpense } from '../js/classifier.js';
-    import { parseBillCsv, parseNotificationText } from '../js/parser.js';
+    import { parseBillCsv, parseNotificationText, parseNotificationBatch } from '../js/parser.js';
     import { analyzeRefunds } from '../js/refund.js';
 
     const resultsEl = document.getElementById('results');
@@ -121,6 +121,18 @@
     assert(
       'OCR过滤小数碎片：忽略 .10 提取霸王茶姬',
       ocrDotFrag && ocrDotFrag.merchant === '霸王茶姬' && ocrDotFrag.amount === 28.1
+    );
+
+    const batchVoice = parseNotificationBatch('昨天瑞幸咖啡28元，前天滴滴打车45块，12月4号美团外卖36元');
+    assert(
+      '批量语音解析：一次性拆出3条不同日期记录',
+      batchVoice.length === 3 && batchVoice[0].amount === 28 && batchVoice[1].amount === 45 && batchVoice[2].date.endsWith('-12-04')
+    );
+
+    const batchSingleOcr = parseNotificationBatch('支付成功\n喜茶\n¥29.00\n支付方式 零钱');
+    assert(
+      '批量兼容单笔OCR：不被误拆为多条',
+      batchSingleOcr.length === 1 && batchSingleOcr[0].merchant === '喜茶' && batchSingleOcr[0].amount === 29
     );
 
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;

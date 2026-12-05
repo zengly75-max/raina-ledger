@@ -97,13 +97,14 @@ export function normalizeDateTime(timeStr) {
 }
 
 /**
- * 生成唯一去重键，避免重复导入同一份账单
+ * 生成唯一去重键，避免重复导入同一份账单或重复识别同一笔消费
  */
-export function buildDedupKey({ channel, type, tradeNo, dateTimeText, amount, merchant }) {
+export function buildDedupKey({ channel, type, tradeNo, dateTimeText, date, amount, merchant }) {
   if (tradeNo && tradeNo !== '/' && tradeNo.length >= 8) {
     return `${channel}:${type}:NO:${tradeNo}`;
   }
-  return `${channel}:${type}:${dateTimeText}:${amount.toFixed(2)}:${merchant}`;
+  const timePart = channel === '快捷记账' ? date : dateTimeText;
+  return `${channel}:${type}:${timePart}:${amount.toFixed(2)}:${merchant}`;
 }
 
 /**
@@ -134,6 +135,7 @@ export function createLedgerRecord({
     type,
     tradeNo: cleanTradeNo,
     dateTimeText: dt.dateTimeText,
+    date: dt.date,
     amount: cleanAmount,
     merchant: cleanMerchant
   });
@@ -449,4 +451,35 @@ export function parseNotificationText(text) {
     channel,
     dateTimeStr
   });
+}
+
+/**
+ * 批量智能解析多条语音或粘贴的账单文本（同时兼容单笔多行 OCR 截屏）
+ * 规则：若按标点/换行切分后有 >=2 个片段各自包含金额，则按多条独立记录解析；否则按单笔完整解析。
+ * @param {string} text
+ * @returns {Array}
+ */
+export function parseNotificationBatch(text) {
+  const rawInput = String(text || '').trim();
+  if (!rawInput) return [];
+
+  const segments = rawInput
+    .split(/[，,。；;\r\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2);
+
+  const hasAmountRe = /(?:¥|￥|RMB|人民币|[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)|-[0-9]+(?:\.[0-9]{1,2})?|[零一二两三四五六七八九十百千万]+\s*[块元])/i;
+  const amountSegments = segments.filter((seg) => hasAmountRe.test(seg));
+
+  if (amountSegments.length >= 2) {
+    const results = [];
+    for (const seg of amountSegments) {
+      const rec = parseNotificationText(seg);
+      if (rec) results.push(rec);
+    }
+    return results;
+  }
+
+  const single = parseNotificationText(rawInput);
+  return single ? [single] : [];
 }

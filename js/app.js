@@ -11,7 +11,7 @@ import { getCategoryIcon } from './classifier.js';
 import {
   decodeCsvBuffer,
   parseBillCsv,
-  parseNotificationText,
+  parseNotificationBatch,
   createLedgerRecord
 } from './parser.js';
 import { analyzeRefunds } from './refund.js';
@@ -429,10 +429,20 @@ async function handleShortcutUrlParams() {
     }
   } else if (action === 'parse') {
     const text = params.get('text') || '';
-    const rec = parseNotificationText(text);
-    if (rec) {
-      await bulkInsertWithDedup([rec]);
-      addedRecord = rec;
+    const recs = parseNotificationBatch(text);
+    if (recs.length > 0) {
+      const { inserted, skipped } = await bulkInsertWithDedup(recs);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      if (recs.every((r) => r.type === 'refund')) {
+        switchTab('refunds');
+      }
+      if (recs.length === 1 && inserted === 1) {
+        const r = recs[0];
+        showToast(`✅ 已自动记录${r.type === 'refund' ? '退款' : '支出'}：${r.merchant} ${fmtMoney(r.amount)}`);
+      } else {
+        showToast(`✅ 批量识别完成：新增 ${inserted} 笔，去重跳过 ${skipped} 笔`, 4500);
+      }
+      return;
     } else {
       window.history.replaceState({}, document.title, window.location.pathname);
       const preview = text.trim() ? text.trim().slice(0, 80) : '（空内容）';
@@ -591,18 +601,22 @@ function bindEvents() {
     }
   });
 
-  // 粘贴文本智能记账
+  // 粘贴文本智能记账（支持多条批量识别与自动去重）
   document.getElementById('smartParseBtn').addEventListener('click', async () => {
     const textarea = document.getElementById('smartTextInput');
-    const rec = parseNotificationText(textarea.value);
-    if (!rec) {
+    const recs = parseNotificationBatch(textarea.value);
+    if (recs.length === 0) {
       alert('未识别到有效消费或退款金额，请检查文本格式（如：在瑞幸消费38.5元）。');
       return;
     }
-    await putRecord(rec);
+    const { inserted, skipped } = await bulkInsertWithDedup(recs);
     textarea.value = '';
     await refreshData();
-    showToast(`⚡ 已识别并记账：${rec.merchant} ${fmtMoney(rec.amount)}`);
+    if (recs.length === 1 && inserted === 1) {
+      showToast(`⚡ 已识别并记账：${recs[0].merchant} ${fmtMoney(recs[0].amount)}`);
+    } else {
+      showToast(`⚡ 批量识别完成：新增 ${inserted} 笔，去重跳过 ${skipped} 笔`, 4500);
+    }
   });
 
   // 手动记账

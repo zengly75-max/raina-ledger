@@ -406,7 +406,9 @@ export function parseNotificationText(text) {
   if (!merchant && lines.length > 1) {
     const ignoreLineRe =
       /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块%\s:：/年月日号]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
-    const candidate = lines.find((l) => !ignoreLineRe.test(l) && !/^\d/.test(l));
+    const candidate = lines.find(
+      (l) => !ignoreLineRe.test(l) && !/^[0-9.:：]/.test(l) && /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l)
+    );
     if (candidate) {
       merchant = candidate;
     }
@@ -433,8 +435,8 @@ export function parseNotificationText(text) {
     merchant = spoken;
   }
 
-  // 兜底清洗，防止残留时间格式或过长文本
-  if (!merchant || /^\d{1,2}:\d{2}/.test(merchant)) {
+  // 兜底清洗，防止残留时间格式、小数碎片（如 .10）或纯符号
+  if (!merchant || /^\d{1,2}:\d{2}/.test(merchant) || !/[\u4e00-\u9fa5a-zA-Z]/.test(merchant)) {
     merchant = isRefund ? '语音退款' : '日常消费';
   }
   merchant = merchant.slice(0, 20);

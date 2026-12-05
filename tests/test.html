@@ -117,6 +117,12 @@
       voiceCnNum && voiceCnNum.type === 'refund' && voiceCnNum.amount === 28 && voiceCnNum.merchant === '瑞幸'
     );
 
+    const ocrDotFrag = parseNotificationText('支付成功\n.10\n¥28.10\n霸王茶姬');
+    assert(
+      'OCR过滤小数碎片：忽略 .10 提取霸王茶姬',
+      ocrDotFrag && ocrDotFrag.merchant === '霸王茶姬' && ocrDotFrag.amount === 28.1
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

@@ -271,10 +271,10 @@
     );
 
     const douyinReviewNoise = parseNotificationBatch(
-      '蜜雪冰城旗舰店\n交易完成\n写评价 穿着感受还满意吗\n实付款 ¥19.90\n评价领1元'
+      '蜜雪冰城旗舰店\n交易完成\n写评价 穿着感受还满意吗 实付款 ¥19.90\n约降5元\n评价领1元'
     );
     assert(
-      '屏蔽写评价/穿着感受/评价领1元：提取顶部商户蜜雪冰城旗舰店',
+      '剥离写评价/约降/评价领1元但不漏记同行实付款：蜜雪冰城旗舰店 19.90',
       douyinReviewNoise.length === 1 && douyinReviewNoise[0].merchant === '蜜雪冰城旗舰店' && douyinReviewNoise[0].amount === 19.9
     );
 

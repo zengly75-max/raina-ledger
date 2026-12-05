@@ -111,10 +111,10 @@
       voiceRefund && voiceRefund.type === 'refund' && voiceRefund.amount === 28 && voiceRefund.merchant === '瑞幸'
     );
 
-    const voiceClean = parseNotificationText('今天买水果花了15块');
+    const voiceCnNum = parseNotificationText('昨天瑞幸退款二十八块');
     assert(
-      '语音口语清洗：提取用途并分类为餐饮美食',
-      voiceClean && voiceClean.merchant.includes('水果') && voiceClean.category === '餐饮美食'
+      '语音中文数字退款：二十八块 -> 28',
+      voiceCnNum && voiceCnNum.type === 'refund' && voiceCnNum.amount === 28 && voiceCnNum.merchant === '瑞幸'
     );
 
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;

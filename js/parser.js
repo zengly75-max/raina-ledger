@@ -291,9 +291,51 @@ export function parseBillCsv(csvText) {
  * - "【招商银行】您尾号1234卡消费人民币45.00元"
  * @param {string} text
  */
+/**
+ * 将中文口语金额（如“二十八块”、“两百元”、“三块五”）预处理为阿拉伯数字形式
+ */
+function normalizeChineseNumbers(str) {
+  const cnMap = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const parseCnInt = (token) => {
+    if (!token) return null;
+    if (/^\d+$/.test(token)) return Number(token);
+    let total = 0;
+    let current = 0;
+    for (const ch of token) {
+      if (ch in cnMap) {
+        current = cnMap[ch];
+      } else if (ch === '十') {
+        total += (current || 1) * 10;
+        current = 0;
+      } else if (ch === '百') {
+        total += (current || 1) * 100;
+        current = 0;
+      } else if (ch === '千') {
+        total += (current || 1) * 1000;
+        current = 0;
+      } else if (ch === '万') {
+        total = (total + current) * 10000;
+        current = 0;
+      }
+    }
+    return total + current;
+  };
+
+  return String(str)
+    .replace(/([零一二两三四五六七八九十百千万]+)\s*[块元]\s*([一二两三四五六七八九])\b/g, (_, a, b) => {
+      const intPart = parseCnInt(a);
+      return `${intPart}.${cnMap[b]}元`;
+    })
+    .replace(/([零一二两三四五六七八九十百千万]+)\s*(块|元)/g, (_, a, unit) => {
+      const val = parseCnInt(a);
+      return val > 0 ? `${val}${unit}` : `${a}${unit}`;
+    });
+}
+
 export function parseNotificationText(text) {
-  const raw = String(text || '').trim();
-  if (!raw) return null;
+  const rawInput = String(text || '').trim();
+  if (!rawInput) return null;
+  const raw = normalizeChineseNumbers(rawInput);
 
   // 提取金额（支持：¥28.00、¥\n28.00、28.00元/块、-28.00、独立小数行 28.00）
   const amountMatch =

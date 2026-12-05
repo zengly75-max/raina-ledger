@@ -445,10 +445,22 @@ async function handleShortcutUrlParams() {
   window.history.replaceState({}, document.title, window.location.pathname);
 
   if (addedRecord) {
+    if (addedRecord.type === 'refund') {
+      switchTab('refunds');
+    }
     showToast(
       `✅ 已自动记录${addedRecord.type === 'refund' ? '退款' : '支出'}：${addedRecord.merchant} ${fmtMoney(addedRecord.amount)}`
     );
   }
+}
+
+function switchTab(target) {
+  document.querySelectorAll('.nav-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === target);
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${target}`);
+  });
 }
 
 function openEditModal(rec) {
@@ -469,11 +481,7 @@ function bindEvents() {
   // 底部导航切换
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = btn.dataset.tab;
-      document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(`tab-${target}`).classList.add('active');
+      switchTab(btn.dataset.tab);
     });
   });
 

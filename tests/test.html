@@ -178,6 +178,12 @@
       orderDetailActualPay.length === 1 && orderDetailActualPay[0].merchant === '喜茶门店' && orderDetailActualPay[0].amount === 38
     );
 
+    const arrowMerchantPay = parseNotificationBatch('订单详情\n霸王茶姬官方店\n>\n商品总价 ¥60.00\n确认收货后付款\n¥42.50');
+    assert(
+      '箭头商户与确认收货后付款：识别霸王茶姬官方店 42.50',
+      arrowMerchantPay.length === 1 && arrowMerchantPay[0].merchant === '霸王茶姬官方店' && arrowMerchantPay[0].amount === 42.5
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

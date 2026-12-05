@@ -254,6 +254,22 @@
       ocrNoiseTop.length === 2 && ocrNoiseTop[0].merchant === '陆诚商行' && ocrNoiseTop[1].merchant === '苹果礼品卡'
     );
 
+    const avatarAndSplitDecimal = parseNotificationBatch(
+      'COCO Club\n星河WORLD一期物业服务中心\n12月3日 22:23\n-5.00\n邻里手打柠檬茶\n餐饮\n今天 00:22\n-7.80'
+    );
+    assert(
+      '跳过头像COCO Club与支付宝简写餐饮：识别真实商户',
+      avatarAndSplitDecimal.length === 2 && avatarAndSplitDecimal[0].merchant === '星河WORLD一期物业服务中心' && avatarAndSplitDecimal[1].merchant === '邻里手打柠檬茶'
+    );
+
+    const douyinSplitDecimal = parseNotificationBatch(
+      '桔县令官方旗舰店\n>\n交易完成\n【第三代】脆蜜金桔\n¥79.80\n实付款 ¥39 .80\n申请售后'
+    );
+    assert(
+      '抖音实付款拆空格小数：取实付款 39.80 而非售价 79.80',
+      douyinSplitDecimal.length === 1 && douyinSplitDecimal[0].merchant === '桔县令官方旗舰店' && douyinSplitDecimal[0].amount === 39.8
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

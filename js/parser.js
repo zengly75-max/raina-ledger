@@ -349,7 +349,7 @@ export function parseNotificationText(text) {
     /申请退款|退货退款|7天无理由退货|七天无理由退货|极速退款|退货运费险|退换货|可申请退款/g,
     ''
   );
-  const isRefund = /退款成功|已退款|已全额退款|退款金额|退款通知|退回金额|退了|退钱|已退|退款中|退款：|退款:/.test(
+  const isRefund = /退款|退回|退货|返还|退了|退钱|已退/.test(
     rawWithoutRefundButtons
   );
 

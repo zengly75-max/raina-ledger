@@ -96,7 +96,25 @@
     const voiceRecord = parseNotificationText('12月4号在滴滴打车花了45块');
     assert(
       '语音口语解析：支持日期与块',
-      voiceRecord && voiceRecord.amount === 45 && voiceRecord.date.endsWith('-12-04') && voiceRecord.category === '交通出行'
+      voiceRecord && voiceRecord.amount === 45 && voiceRecord.date.endsWith('-12-04') && voiceRecord.category === '交通出行' && voiceRecord.merchant === '滴滴打车'
+    );
+
+    const ocrWithTime = parseNotificationText('02:58\n5G\n支付成功\n2026-12-03 18:20:10\n喜茶\n¥29.00');
+    assert(
+      'OCR过滤时间点：商家为喜茶且日期为12-03',
+      ocrWithTime && ocrWithTime.merchant === '喜茶' && ocrWithTime.date === '2026-12-03' && ocrWithTime.category === '餐饮美食'
+    );
+
+    const voiceRefund = parseNotificationText('昨天瑞幸退了28块');
+    assert(
+      '语音口语退款：准确识别退款与商户',
+      voiceRefund && voiceRefund.type === 'refund' && voiceRefund.amount === 28 && voiceRefund.merchant === '瑞幸'
+    );
+
+    const voiceClean = parseNotificationText('今天买水果花了15块');
+    assert(
+      '语音口语清洗：提取用途并分类为餐饮美食',
+      voiceClean && voiceClean.merchant === '水果' && voiceClean.category === '餐饮美食'
     );
 
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;

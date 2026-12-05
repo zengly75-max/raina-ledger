@@ -306,32 +306,39 @@ export function parseNotificationText(text) {
   const amount = parseAmount(amountMatch[1]);
   if (amount <= 0) return null;
 
-  // 提取口语日期（支持：今天/昨天/前天/X月X日/X月X号）
+  // 提取日期时间（优先匹配截屏中的真实交易时间，其次口语“昨天/前天/X月X日”）
   let dateTimeStr = '';
   const now = new Date();
-  if (/昨天/.test(raw)) {
+  const fullDtMatch = raw.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/);
+  const mdTimeMatch = raw.match(/(\d{1,2})[月/-](\d{1,2})[日号]?(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/);
+
+  if (fullDtMatch) {
+    const y = fullDtMatch[1];
+    const m = String(fullDtMatch[2]).padStart(2, '0');
+    const d = String(fullDtMatch[3]).padStart(2, '0');
+    const t = fullDtMatch[4] || '12:00:00';
+    dateTimeStr = `${y}-${m}-${d} ${t}`;
+  } else if (/昨天/.test(raw)) {
     const d = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 12:00:00`;
   } else if (/前天/.test(raw)) {
     const d = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
     dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 12:00:00`;
-  } else {
-    const mdMatch = raw.match(/(\d{1,2})月(\d{1,2})[日号]/);
-    if (mdMatch) {
-      const m = String(mdMatch[1]).padStart(2, '0');
-      const day = String(mdMatch[2]).padStart(2, '0');
-      dateTimeStr = `${now.getFullYear()}-${m}-${day} 12:00:00`;
-    }
+  } else if (mdTimeMatch) {
+    const m = String(mdTimeMatch[1]).padStart(2, '0');
+    const d = String(mdTimeMatch[2]).padStart(2, '0');
+    const t = mdTimeMatch[3] || '12:00:00';
+    dateTimeStr = `${now.getFullYear()}-${m}-${d} ${t}`;
   }
 
-  // 识别是否为退款
-  const isRefund = /退款|退回|退货|返还/.test(raw);
+  // 识别是否为退款（兼容口语“退了、退钱、已退、退回来”）
+  const isRefund = /退款|退回|退货|返还|退了|退钱|已退/.test(raw);
   // 若明显是纯收入且非退款（排除“微信支付/支付宝”渠道名称干扰），忽略
   const bodyWithoutBrand = raw.replace(/微信支付|支付宝/g, '');
   const isPureIncome =
     !isRefund &&
     /收到转账|工资|入账|收款|转入|收到.*红包/.test(bodyWithoutBrand) &&
-    !/消费|付款|支付|扣款|支出|支付成功|付款成功/.test(bodyWithoutBrand);
+    !/消费|付款|支付|扣款|支出|支付成功|付款成功|花了|买了|付了/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
   // 识别支付渠道
@@ -341,27 +348,54 @@ export function parseNotificationText(text) {
   else if (/Apple\s*Pay|云闪付/i.test(raw)) channel = 'Apple Pay';
   else if (/银行|信用卡|储蓄卡/.test(raw)) channel = '银行卡';
 
-  // 提取商户名称（兼容单行通知与截屏 OCR 多行文本）
-  let merchant = '日常消费';
-  const merchantMatch =
-    raw.match(/(?:收款方|商户|商家)[:：\s]+([^\n\r]{2,24})/) ||
-    raw.match(/(?:在|向)\s*([^\s，,。；;！!：:0-9¥￥]{2,20})/) ||
-    raw.match(/([^\s，,。；;！!：:0-9¥￥]{2,20}?)(?:已退款|消费|付款)/);
+  // 提取商户名称（兼容截屏 OCR 多行、单行通知及口语语音句子）
+  let merchant = '';
+  const labeledMatch = raw.match(/(?:收款方|商户|商家|交易对方)[:：\s]+([^\n\r]{2,24})/);
+  if (labeledMatch && labeledMatch[1]) {
+    merchant = labeledMatch[1].trim();
+  }
 
-  if (merchantMatch && merchantMatch[1]) {
-    merchant = merchantMatch[1].replace(/^(?:微信支付|支付宝|您|你)/, '').trim() || '日常消费';
-  } else {
-    // 多行截屏 OCR 回退：寻找“支付成功/付款成功”附近非数字、非状态词的短行作为商户名
-    const lines = raw
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length >= 2 && l.length <= 24);
-    const ignoreRe = /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单)$|^[¥￥\-0-9.,元\s]+$/;
-    const candidate = lines.find((l) => !ignoreRe.test(l));
+  // 检查是否为多行截屏 OCR（排除时间点、日期、信号栏、状态词）
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 2 && l.length <= 28);
+
+  if (!merchant && lines.length > 1) {
+    const ignoreLineRe =
+      /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块%\s:：/年月日号]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
+    const candidate = lines.find((l) => !ignoreLineRe.test(l) && !/^\d/.test(l));
     if (candidate) {
       merchant = candidate;
     }
   }
+
+  // 口语/单行文本清洗提取商户或消费用途（避免把整句语音当商户名）
+  if (!merchant) {
+    let spoken = raw
+      .replace(/^(?:今天|昨天|前天|刚才|刚刚|我|用微信|用支付宝|微信支付|支付宝)[，,：\s]*/g, '')
+      .replace(/(\d{4}[-/年])?\d{1,2}[月/-]\d{1,2}[日号]?(?:\s*\d{1,2}:\d{2})?/g, '')
+      .replace(/(?:在|去|向|给)\s*/g, '')
+      .replace(/(?:一共|共)?(?:消费|花了|花|付了|付|支付|买了|买|退款|退了|退回|退钱|退货|退)[了\s]*(?:人民币|RMB|¥|￥)?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块|毛|角)?.*$/i, '')
+      .replace(/(?:¥|￥|RMB|人民币)?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块).*$/i, '')
+      .replace(/[，,。；;！!：:\s]+$/g, '')
+      .trim();
+
+    // 若上面把动词后的商品也裁掉了（如“买咖啡花了35”被裁成空），尝试从动词“买/吃/喝/看”后抽取
+    if (!spoken) {
+      const verbMatch = raw.match(/(?:买了|买|吃了|吃|喝了|喝|打了|打|看了|看)([^\d，,。；;]{1,12}?)(?:花了|花|用了|用|付了|付|一共|共|\d)/);
+      if (verbMatch && verbMatch[1]) {
+        spoken = verbMatch[1].trim();
+      }
+    }
+    merchant = spoken;
+  }
+
+  // 兜底清洗，防止残留时间格式或过长文本
+  if (!merchant || /^\d{1,2}:\d{2}/.test(merchant)) {
+    merchant = isRefund ? '语音退款' : '日常消费';
+  }
+  merchant = merchant.slice(0, 20);
 
   return createLedgerRecord({
     type: isRefund ? 'refund' : 'expense',

@@ -202,6 +202,12 @@
       pddOrderSafetyWords.length === 1 && pddOrderSafetyWords[0].type === 'expense' && pddOrderSafetyWords[0].merchant === '拼多多店铺' && pddOrderSafetyWords[0].amount === 25.8
     );
 
+    const paidStatusOrder = parseNotificationBatch('买家已付款\n南城香早餐\n>\n支持7天退\n¥18.50');
+    assert(
+      '排除已付款等状态词：商家为南城香早餐，类型为支出',
+      paidStatusOrder.length === 1 && paidStatusOrder[0].type === 'expense' && paidStatusOrder[0].merchant === '南城香早餐' && paidStatusOrder[0].amount === 18.5
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

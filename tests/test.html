@@ -135,6 +135,12 @@
       batchSingleOcr.length === 1 && batchSingleOcr[0].merchant === '喜茶' && batchSingleOcr[0].amount === 29
     );
 
+    const amountFirstVoice = parseNotificationText('昨天花了28块买瑞幸咖啡');
+    assert(
+      '语音金额在前：昨天花了28块买瑞幸咖啡 -> 瑞幸咖啡(餐饮美食)',
+      amountFirstVoice && amountFirstVoice.amount === 28 && amountFirstVoice.merchant.includes('瑞幸咖啡') && amountFirstVoice.category === '餐饮美食'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

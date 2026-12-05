@@ -152,26 +152,59 @@
         </div>
       </section>
 
-      <!-- Tab 4: 隐私与统计 -->
+      <!-- Tab 4: 统计与隐私 -->
       <section id="tab-privacy" class="tab-panel">
+        <div class="card">
+          <h2>📈 本月与上月支出对比</h2>
+          <div class="compare-grid" id="monthCompareGrid">
+            <div class="compare-item">
+              <span class="compare-label">本月净支出</span>
+              <span class="compare-val sensitive" id="statMonthNet">¥0.00</span>
+            </div>
+            <div class="compare-item">
+              <span class="compare-label">上月净支出</span>
+              <span class="compare-val sensitive" id="statPrevMonthNet">¥0.00</span>
+            </div>
+            <div class="compare-item">
+              <span class="compare-label">环比变动</span>
+              <span class="compare-val" id="statMonthDelta">--</span>
+            </div>
+            <div class="compare-item">
+              <span class="compare-label">本月日均支出</span>
+              <span class="compare-val sensitive" id="statDailyAvg">¥0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>📅 最近 7 天支出趋势</h2>
+          <div id="sevenDayChart" class="bar-chart"></div>
+        </div>
+
+        <div class="card">
+          <h2>🍩 本月支出分类比例</h2>
+          <div id="categoryDonutWrap" class="donut-wrap"></div>
+          <div id="categoryBreakdown" class="category-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>💳 支付渠道分布（本月）</h2>
+          <div id="channelBreakdown" class="category-list"></div>
+        </div>
+
         <div class="card privacy-status-card">
           <div class="privacy-shield">🛡️</div>
           <h2>零隐私泄露保障</h2>
           <ul class="privacy-checklist">
             <li>✅ 已启用浏览器内核级 CSP 限制（<code>connect-src 'none'</code>），禁止一切外网请求</li>
-            <li>✅ 所有数据仅存于手机本地 IndexedDB，无任何云端同步</li>
+            <li>✅ 所有数据仅存于手机本地，无任何云端同步</li>
             <li>✅ 仅关注支出与退款核查，自动过滤个人收入流水</li>
           </ul>
         </div>
 
         <div class="card">
-          <h2>📊 本月支出分类分布（按净支出）</h2>
-          <div id="categoryBreakdown" class="category-list"></div>
-        </div>
-
-        <div class="card">
           <h2>💾 本地备份与数据管理</h2>
-          <p class="card-desc">更换手机前可导出加密友好的本地 JSON 文件自行保存。</p>
+          <p class="card-desc">更换手机前可导出本地 JSON 文件自行保存。</p>
           <div class="action-grid">
             <button id="exportJsonBtn" class="btn-secondary">导出本地备份 (JSON)</button>
             <label class="btn-outline file-btn" for="importJsonInput">
@@ -183,6 +216,52 @@
         </div>
       </section>
     </main>
+
+    <!-- 编辑记录弹窗 -->
+    <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>✏️ 修改记录</h3>
+          <button id="closeEditModalBtn" class="modal-close" aria-label="关闭">✕</button>
+        </div>
+        <form id="editRecordForm" class="manual-form">
+          <input type="hidden" id="editId" />
+          <div class="type-switch">
+            <label><input type="radio" name="editType" value="expense" /> 支出</label>
+            <label><input type="radio" name="editType" value="refund" /> 退款</label>
+          </div>
+          <div class="form-row">
+            <input type="number" step="0.01" min="0.01" id="editAmount" placeholder="金额（元）" required />
+            <input type="text" id="editMerchant" placeholder="商户/用途" required />
+          </div>
+          <div class="form-row">
+            <select id="editCategory">
+              <option value="餐饮美食">🍜 餐饮美食</option>
+              <option value="交通出行">🚇 交通出行</option>
+              <option value="购物消费">🛍️ 购物消费</option>
+              <option value="居家日用">🏠 居家日用</option>
+              <option value="医疗健康">💊 医疗健康</option>
+              <option value="休闲娱乐">🎬 休闲娱乐</option>
+              <option value="其他支出">🧾 其他支出</option>
+              <option value="退款核销">🔄 退款核销</option>
+            </select>
+            <select id="editChannel">
+              <option value="微信支付">微信支付</option>
+              <option value="支付宝">支付宝</option>
+              <option value="Apple Pay">Apple Pay</option>
+              <option value="银行卡">银行卡</option>
+              <option value="快捷记账">快捷记账</option>
+              <option value="手动记录">手动记录</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <input type="date" id="editDate" required />
+            <input type="text" id="editNote" placeholder="备注（选填）" />
+          </div>
+          <button type="submit" class="btn-primary full-width">保存修改</button>
+        </form>
+      </div>
+    </div>
 
     <!-- 底部导航栏 -->
     <nav class="bottom-nav" aria-label="主导航">
@@ -199,8 +278,8 @@
         <span class="nav-label">导入/记账</span>
       </button>
       <button class="nav-item" data-tab="privacy">
-        <span class="nav-icon">🔒</span>
-        <span class="nav-label">隐私/统计</span>
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">统计/隐私</span>
       </button>
     </nav>
   </div>

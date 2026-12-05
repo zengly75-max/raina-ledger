@@ -56,7 +56,10 @@ function renderAll() {
   renderSummary();
   renderExpenses();
   renderRefundCenter();
+  renderMonthComparison();
+  renderSevenDayChart();
   renderCategoryBreakdown();
+  renderChannelBreakdown();
 }
 
 function renderSummary() {
@@ -142,7 +145,10 @@ function renderExpenses() {
           </div>
           <div class="record-right">
             ${amountHtml}
-            <button class="delete-mini" data-delete-id="${exp.id}">删除</button>
+            <div>
+              <button class="edit-mini" data-edit-id="${exp.id}">编辑</button>
+              <button class="delete-mini" data-delete-id="${exp.id}">删除</button>
+            </div>
           </div>
         </div>
       `);
@@ -177,7 +183,10 @@ function renderRefundCenter() {
         </div>
         <div class="record-right">
           <div class="record-amount sensitive" style="color:var(--green)">+${fmtMoney(r.amount)}</div>
-          <button class="delete-mini" data-delete-id="${r.id}">删除</button>
+          <div>
+            <button class="edit-mini" data-edit-id="${r.id}">编辑</button>
+            <button class="delete-mini" data-delete-id="${r.id}">删除</button>
+          </div>
         </div>
       </div>`
       )
@@ -223,8 +232,79 @@ function renderRefundCenter() {
         </div>
         <div class="record-right">
           <div class="record-amount sensitive" style="color:var(--green)">+${fmtMoney(r.amount)}</div>
-          <button class="delete-mini" data-delete-id="${r.id}">删除</button>
+          <div>
+            <button class="edit-mini" data-edit-id="${r.id}">编辑</button>
+            <button class="delete-mini" data-delete-id="${r.id}">删除</button>
+          </div>
         </div>
+      </div>`;
+    })
+    .join('');
+}
+
+const DONUT_COLORS = ['#4f46e5', '#059669', '#d97706', '#ec4899', '#0ea5e9', '#8b5cf6', '#6b7280'];
+
+function renderMonthComparison() {
+  const { currentMonth, enrichedExpenses } = state.analysis;
+  const [yStr, mStr] = currentMonth.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const prevDate = new Date(y, m - 2, 1);
+  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+  let thisMonthNet = 0;
+  let prevMonthNet = 0;
+  for (const exp of enrichedExpenses) {
+    if (exp.date.startsWith(currentMonth)) thisMonthNet += exp.netAmount;
+    else if (exp.date.startsWith(prevMonth)) prevMonthNet += exp.netAmount;
+  }
+
+  const dayOfMonth = Math.max(1, new Date().getDate());
+  const dailyAvg = thisMonthNet / dayOfMonth;
+
+  document.getElementById('statMonthNet').textContent = fmtMoney(thisMonthNet);
+  document.getElementById('statPrevMonthNet').textContent = fmtMoney(prevMonthNet);
+  document.getElementById('statDailyAvg').textContent = fmtMoney(dailyAvg);
+
+  const deltaEl = document.getElementById('statMonthDelta');
+  if (prevMonthNet <= 0) {
+    deltaEl.textContent = thisMonthNet > 0 ? '本月新增' : '--';
+    deltaEl.className = 'compare-val';
+  } else {
+    const pct = ((thisMonthNet - prevMonthNet) / prevMonthNet) * 100;
+    const arrow = pct >= 0 ? '↑' : '↓';
+    deltaEl.textContent = `${arrow} ${Math.abs(pct).toFixed(1)}%`;
+    deltaEl.className = `compare-val ${pct >= 0 ? 'delta-up' : 'delta-down'}`;
+  }
+}
+
+function renderSevenDayChart() {
+  const container = document.getElementById('sevenDayChart');
+  const { enrichedExpenses } = state.analysis;
+  const days = [];
+  const now = new Date();
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(now.getTime() - i * 86400000);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const label = `${d.getMonth() + 1}/${d.getDate()}`;
+    const sum = enrichedExpenses
+      .filter((e) => e.date === dateStr)
+      .reduce((acc, e) => acc + e.netAmount, 0);
+    days.push({ label, sum });
+  }
+
+  const maxVal = Math.max(1, ...days.map((d) => d.sum));
+  container.innerHTML = days
+    .map((d) => {
+      const hPct = Math.round((d.sum / maxVal) * 100);
+      const shortVal = d.sum > 0 ? (d.sum >= 1000 ? `${(d.sum / 1000).toFixed(1)}k` : Math.round(d.sum)) : '0';
+      return `
+      <div class="bar-col">
+        <span class="bar-val sensitive">${shortVal}</span>
+        <div class="bar-track">
+          <div class="bar-fill" style="height:${hPct}%"></div>
+        </div>
+        <span class="bar-label">${d.label}</span>
       </div>`;
     })
     .join('');
@@ -232,6 +312,7 @@ function renderRefundCenter() {
 
 function renderCategoryBreakdown() {
   const container = document.getElementById('categoryBreakdown');
+  const donutWrap = document.getElementById('categoryDonutWrap');
   const { currentMonth, enrichedExpenses } = state.analysis;
   const map = new Map();
   let total = 0;
@@ -243,14 +324,39 @@ function renderCategoryBreakdown() {
   }
 
   if (total <= 0) {
+    donutWrap.innerHTML = '';
     container.innerHTML = `<div class="empty-state">本月暂无净支出数据。</div>`;
     return;
   }
 
   const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
+
+  // 纯本地 SVG 环形图
+  const radius = 46;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const circles = sorted
+    .map(([, amt], idx) => {
+      const segLen = (amt / total) * circumference;
+      const color = DONUT_COLORS[idx % DONUT_COLORS.length];
+      const svgSeg = `<circle cx="60" cy="60" r="${radius}" fill="none" stroke="${color}" stroke-width="18" stroke-dasharray="${segLen} ${circumference}" stroke-dashoffset="-${offset}" transform="rotate(-90 60 60)" />`;
+      offset += segLen;
+      return svgSeg;
+    })
+    .join('');
+
+  donutWrap.innerHTML = `
+    <svg width="132" height="132" viewBox="0 0 120 120" aria-label="支出比例环形图">
+      ${circles}
+      <text x="60" y="57" text-anchor="middle" font-size="10" fill="#6b7280">本月净支出</text>
+      <text x="60" y="71" text-anchor="middle" font-size="12" font-weight="700" fill="#111827" class="sensitive">${fmtMoney(total)}</text>
+    </svg>
+  `;
+
   container.innerHTML = sorted
-    .map(([cat, amt]) => {
-      const pct = Math.round((amt / total) * 100);
+    .map(([cat, amt], idx) => {
+      const pct = ((amt / total) * 100).toFixed(1);
+      const color = DONUT_COLORS[idx % DONUT_COLORS.length];
       return `
       <div class="cat-row">
         <div class="cat-head">
@@ -258,7 +364,42 @@ function renderCategoryBreakdown() {
           <span class="sensitive">${fmtMoney(amt)} (${pct}%)</span>
         </div>
         <div class="cat-bar-bg">
-          <div class="cat-bar-fill" style="width:${pct}%"></div>
+          <div class="cat-bar-fill" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+function renderChannelBreakdown() {
+  const container = document.getElementById('channelBreakdown');
+  const { currentMonth, enrichedExpenses } = state.analysis;
+  const map = new Map();
+  let total = 0;
+
+  for (const exp of enrichedExpenses) {
+    if (!exp.date.startsWith(currentMonth) || exp.netAmount <= 0) continue;
+    map.set(exp.channel, (map.get(exp.channel) || 0) + exp.netAmount);
+    total += exp.netAmount;
+  }
+
+  if (total <= 0) {
+    container.innerHTML = `<div class="empty-state">本月暂无渠道分布数据。</div>`;
+    return;
+  }
+
+  const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
+  container.innerHTML = sorted
+    .map(([ch, amt]) => {
+      const pct = ((amt / total) * 100).toFixed(1);
+      return `
+      <div class="cat-row">
+        <div class="cat-head">
+          <span>💳 ${escapeHtml(ch)}</span>
+          <span class="sensitive">${fmtMoney(amt)} (${pct}%)</span>
+        </div>
+        <div class="cat-bar-bg">
+          <div class="cat-bar-fill" style="width:${pct}%;background:#0ea5e9"></div>
         </div>
       </div>`;
     })
@@ -310,6 +451,20 @@ async function handleShortcutUrlParams() {
   }
 }
 
+function openEditModal(rec) {
+  document.getElementById('editId').value = rec.id;
+  document.querySelectorAll('input[name="editType"]').forEach((radio) => {
+    radio.checked = radio.value === rec.type;
+  });
+  document.getElementById('editAmount').value = rec.amount;
+  document.getElementById('editMerchant').value = rec.merchant;
+  document.getElementById('editCategory').value = rec.category;
+  document.getElementById('editChannel').value = rec.channel;
+  document.getElementById('editDate').value = rec.date;
+  document.getElementById('editNote').value = rec.note || '';
+  document.getElementById('editModal').classList.remove('hidden');
+}
+
 function bindEvents() {
   // 底部导航切换
   document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -340,8 +495,15 @@ function bindEvents() {
     renderExpenses();
   });
 
-  // 删除记录（事件委托）
+  // 删除与编辑记录（事件委托）
   document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('[data-edit-id]');
+    if (editBtn) {
+      const rec = state.records.find((r) => r.id === editBtn.dataset.editId);
+      if (rec) openEditModal(rec);
+      return;
+    }
+
     const delBtn = e.target.closest('[data-delete-id]');
     if (!delBtn) return;
     const id = delBtn.dataset.deleteId;
@@ -350,6 +512,54 @@ function bindEvents() {
       await refreshData();
       showToast('已删除记录');
     }
+  });
+
+  // 编辑弹窗关闭与保存
+  document.getElementById('closeEditModalBtn').addEventListener('click', () => {
+    document.getElementById('editModal').classList.add('hidden');
+  });
+  document.getElementById('editModal').addEventListener('click', (e) => {
+    if (e.target.id === 'editModal') {
+      e.target.classList.add('hidden');
+    }
+  });
+  document.getElementById('editRecordForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('editId').value;
+    const oldRec = state.records.find((r) => r.id === id);
+    if (!oldRec) return;
+
+    const type = document.querySelector('input[name="editType"]:checked').value;
+    const amount = Math.round(Math.abs(parseFloat(document.getElementById('editAmount').value) || 0) * 100) / 100;
+    const merchant = document.getElementById('editMerchant').value.trim() || '日常消费';
+    const category = document.getElementById('editCategory').value;
+    const channel = document.getElementById('editChannel').value;
+    const dateVal = document.getElementById('editDate').value || oldRec.date;
+    const note = document.getElementById('editNote').value.trim();
+
+    if (amount <= 0) {
+      alert('请输入有效金额');
+      return;
+    }
+
+    const updatedTimeStr = `${dateVal} ${oldRec.time || '12:00'}:00`;
+    const parsedTs = new Date(updatedTimeStr.replace(' ', 'T')).getTime();
+    const updated = {
+      ...oldRec,
+      type,
+      amount,
+      merchant,
+      category,
+      channel,
+      date: dateVal,
+      dateTimeText: `${dateVal} ${oldRec.time || '12:00'}`,
+      timestamp: Number.isNaN(parsedTs) ? oldRec.timestamp : parsedTs,
+      note
+    };
+    await putRecord(updated);
+    document.getElementById('editModal').classList.add('hidden');
+    await refreshData();
+    showToast('✅ 修改已保存');
   });
 
   // CSV 账单导入

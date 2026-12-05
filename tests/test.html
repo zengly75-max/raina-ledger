@@ -196,6 +196,12 @@
       arrowWithStatusOrder.length === 1 && arrowWithStatusOrder[0].type === 'expense' && arrowWithStatusOrder[0].merchant === '霸王茶姬旗舰店' && arrowWithStatusOrder[0].amount === 36
     );
 
+    const pddOrderSafetyWords = parseNotificationBatch('拼多多店铺 > 已收货\n退货包运费\n破损包退\n退款/售后\n实付款 ¥25.80');
+    assert(
+      '拼多多保障词不误判退款：支出 拼多多店铺 25.80',
+      pddOrderSafetyWords.length === 1 && pddOrderSafetyWords[0].type === 'expense' && pddOrderSafetyWords[0].merchant === '拼多多店铺' && pddOrderSafetyWords[0].amount === 25.8
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

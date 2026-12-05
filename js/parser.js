@@ -344,14 +344,20 @@ export function parseNotificationText(text) {
     return null;
   }
 
-  // 2. 识别是否为退款（排除订单页“申请退款 / 7天无理由退货 / 极速退款 / 退货退款 / 运费险”等按钮与保障文案）
+  // 2. 识别是否为退款：严格区分“真正已发生退款”与订单页“退货包运费/破损包退/退款售后/申请退款”等保障按钮
   const rawWithoutRefundButtons = raw.replace(
-    /申请退款|退货退款|7天无理由退货|七天无理由退货|极速退款|退货运费险|退换货|可申请退款/g,
+    /申请退款|退货退款|退款\/售后|退款售后|退货包运费|退货补运费|破损包退|坏果包退|过敏包退|7天无理由退货|七天无理由退货|无理由退货|极速退款|闪电退款|退货运费险|退换无忧|支持退换|退换货|可申请退款|申请退货/g,
     ''
   );
-  const isRefund = /退款|退回|退货|返还|退了|退钱|已退/.test(
-    rawWithoutRefundButtons
-  );
+  const isOrderDetailPage =
+    /(?:实付款|实际支付|确认收货后付款|先用后付|商品总价|原价|订单详情|评价领券|评价可领|再来一单|待收货|待发货|待评价|已发货|已收货|已完成|订单编号|下单时间|成交时间)/.test(
+      raw
+    );
+  const isRefund = isOrderDetailPage
+    ? /退款成功|已全额退款|已退款|退款到账|退款金额|退回(?:零钱|银行卡|余额|账户|花呗|月付|原路)/.test(
+        rawWithoutRefundButtons
+      )
+    : /退款|退回|退货|返还|退了|退钱|已退/.test(rawWithoutRefundButtons);
 
   // 3. 过滤收入、收益、理财分红、红包及明确带“+”号的正数非退款记录
   const bodyWithoutBrand = raw.replace(/微信支付|支付宝|花呗|美团月付|抖音月付/g, '');

@@ -385,10 +385,13 @@ export function parseNotificationText(text) {
     !/消费|付款|支付|扣款|支出|支付成功|付款成功|花了|买了|付了/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
-  // 识别支付渠道
+  // 识别支付渠道（支持花呗、美团月付、抖音月付等）
   let channel = '快捷记账';
-  if (/微信|零钱/.test(raw)) channel = '微信支付';
-  else if (/支付宝|花呗|余额宝/.test(raw)) channel = '支付宝';
+  if (/花呗/.test(raw)) channel = '花呗';
+  else if (/美团月付/.test(raw)) channel = '美团月付';
+  else if (/抖音月付|抖支付/.test(raw)) channel = '抖音月付';
+  else if (/微信|零钱/.test(raw)) channel = '微信支付';
+  else if (/支付宝|余额宝/.test(raw)) channel = '支付宝';
   else if (/Apple\s*Pay|云闪付/i.test(raw)) channel = 'Apple Pay';
   else if (/银行|信用卡|储蓄卡/.test(raw)) channel = '银行卡';
 
@@ -451,8 +454,7 @@ export function parseNotificationText(text) {
 }
 
 /**
- * 批量智能解析多条语音或粘贴的账单文本（同时兼容单笔多行 OCR 截屏）
- * 规则：若按标点/换行切分后有 >=2 个片段各自包含金额，则按多条独立记录解析；否则按单笔完整解析。
+ * 批量智能解析多条语音或粘贴/截屏的账单文本（同时兼容单笔多行 OCR 截屏与多条无标点语音）
  * @param {string} text
  * @returns {Array}
  */
@@ -460,23 +462,55 @@ export function parseNotificationBatch(text) {
   const rawInput = String(text || '').trim();
   if (!rawInput) return [];
 
-  const segments = rawInput
+  const normalized = normalizeChineseNumbers(rawInput);
+
+  // 1. 先检查是否为无标点连续语音（如“昨天瑞幸28元前天打车45块”），在每个“元/块”金额结尾后切一刀
+  const inlineSplit = normalized
+    .replace(/([0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块))(?!\s*$)/g, '$1\n')
     .split(/[，,。；;\r\n]+/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2);
 
-  const hasAmountRe = /(?:¥|￥|RMB|人民币|[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)|-[0-9]+(?:\.[0-9]{1,2})?|[零一二两三四五六七八九十百千万]+\s*[块元])/i;
-  const amountSegments = segments.filter((seg) => hasAmountRe.test(seg));
+  const hasAmountRe = /(?:¥|￥|RMB|人民币|[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)|(?:^|\s)-[0-9]+(?:\.[0-9]{1,2})?|(?:^|\s)[0-9]+\.[0-9]{2}(?:\s|$))/i;
+  const amountSegs = inlineSplit.filter((seg) => hasAmountRe.test(seg));
 
-  if (amountSegments.length >= 2) {
+  // 2. 若是多行账单列表截图（如每条占2~3行：商户名 \n 时间 \n -28.00），按金额行向上聚合商户与时间
+  const lines = rawInput
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  const lineAmountRe = /(?:^|\s)(?:¥|￥)?-?[0-9]+\.[0-9]{2}(?:\s*(?:元|块))?$/;
+  const amountLineIndices = [];
+  lines.forEach((l, idx) => {
+    if (lineAmountRe.test(l) || /(?:¥|￥)\s*[0-9]+/.test(l)) {
+      amountLineIndices.push(idx);
+    }
+  });
+
+  if (lines.length >= 4 && amountLineIndices.length >= 2) {
+    // 若每个金额行之间相隔 1~3 行，按账单列表块切分
+    const blocks = [];
+    let prevEnd = 0;
+    for (const idx of amountLineIndices) {
+      const slice = lines.slice(prevEnd, idx + 1).join('\n');
+      prevEnd = idx + 1;
+      const rec = parseNotificationText(slice);
+      if (rec) blocks.push(rec);
+    }
+    if (blocks.length >= 2) return blocks;
+  }
+
+  // 3. 多条语音或单行多条文本（每个片段自带金额与商户）
+  if (amountSegs.length >= 2) {
     const results = [];
-    for (const seg of amountSegments) {
+    for (const seg of amountSegs) {
       const rec = parseNotificationText(seg);
       if (rec) results.push(rec);
     }
-    return results;
+    if (results.length > 0) return results;
   }
 
+  // 4. 单笔支付成功页 OCR 或单句语音
   const single = parseNotificationText(rawInput);
   return single ? [single] : [];
 }

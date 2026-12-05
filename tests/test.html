@@ -141,6 +141,24 @@
       amountFirstVoice && amountFirstVoice.amount === 28 && amountFirstVoice.merchant.includes('瑞幸咖啡') && amountFirstVoice.category === '餐饮美食'
     );
 
+    const payChannels = parseNotificationBatch('花呗在淘宝消费50元，美团月付外卖32块，抖音月付直播间消费99元');
+    assert(
+      '渠道细化：花呗 / 美团月付 / 抖音月付',
+      payChannels.length === 3 && payChannels[0].channel === '花呗' && payChannels[1].channel === '美团月付' && payChannels[2].channel === '抖音月付'
+    );
+
+    const noPunctVoice = parseNotificationBatch('昨天瑞幸咖啡28元前天滴滴打车45块');
+    assert(
+      '无标点连续语音：切出2条不同日期记录',
+      noPunctVoice.length === 2 && noPunctVoice[0].amount === 28 && noPunctVoice[1].amount === 45
+    );
+
+    const billListOcr = parseNotificationBatch('瑞幸咖啡\n12月5日 09:10\n-28.00\n滴滴出行\n12月4日 18:30\n-45.00');
+    assert(
+      '多条账单列表截图OCR：识别出2条消费记录',
+      billListOcr.length === 2 && billListOcr[0].merchant === '瑞幸咖啡' && billListOcr[1].merchant === '滴滴出行'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

@@ -416,11 +416,11 @@ export function parseNotificationText(text) {
 
   // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，剔除原价/可领/可返等促销金额
   const cleanedForPrice = raw.replace(
-    /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
+    /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省|约降|降价|已省|立省|补贴)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
     ''
   );
   const actualPayMatch = raw.match(
-    /(?:确认收货后付款|确认收货后支付|先用后付|月付金额|实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款|应付金额)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
+    /(?:确认收货后(?:自动|是)?付款|确认收货后(?:自动|是)?支付|先用后付|月付金额|实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款|应付金额)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
   );
   const priceSource = actualPayMatch ? null : (cleanedForPrice.trim() ? cleanedForPrice : raw);
   const amountMatch =
@@ -511,7 +511,7 @@ export function parseNotificationText(text) {
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
       if (/^[>＞›❯》]+$/.test(line) && i > 0) {
-        for (let back = 1; back <= 2 && i - back >= 0; back += 1) {
+        for (let back = 1; back <= 3 && i - back >= 0; back += 1) {
           const prev = lines[i - back].replace(/[>＞›❯》\s]+$/g, '').trim();
           if (isValidMerchantLine(prev)) {
             merchant = prev;
@@ -589,7 +589,7 @@ export function parseNotificationText(text) {
     type: isRefund ? 'refund' : 'expense',
     amount,
     merchant,
-    note: raw.replace(/\s+/g, ' ').slice(0, 60),
+    note: rawInput.replace(/\s+/g, ' ').slice(0, 180),
     channel,
     dateTimeStr
   });
@@ -650,6 +650,26 @@ export function parseNotificationBatch(text) {
       if (rec) orderBlocks.push(rec);
     }
     if (orderBlocks.length > 0) return orderBlocks;
+  }
+
+  // 2A-2. 兜底：若订单页没有识别出多个“>”头行，但存在多个“实付款 / 确认收货后付款”行，按实付行切块绝不漏记
+  const actualPayLineIndices = [];
+  lines.forEach((l, idx) => {
+    if (/(?:实付款|实际支付|确认收货后(?:自动|是)?付款|确认收货后(?:自动|是)?支付)/.test(l)) {
+      actualPayLineIndices.push(idx);
+    }
+  });
+  if (actualPayLineIndices.length >= 2) {
+    const payBlocks = [];
+    let prevEnd = 0;
+    for (const idx of actualPayLineIndices) {
+      const end = idx + 1 < lines.length && /^[¥￥0-9.]+$/.test(lines[idx + 1]) ? idx + 2 : idx + 1;
+      const slice = lines.slice(prevEnd, end).join('\n');
+      prevEnd = end;
+      const rec = parseNotificationText(slice);
+      if (rec) payBlocks.push(rec);
+    }
+    if (payBlocks.length > 0) return payBlocks;
   }
 
   // 2B. 若是微信/支付宝账单列表截图（如：商户名 \n 时间 \n -28.00），按金额行切块并过滤无负号收益

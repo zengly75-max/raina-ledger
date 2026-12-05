@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- 严格隐私安全策略：彻底禁止一切外网 fetch/XHR/WebSocket 连接 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' blob: data:; connect-src 'none'; img-src 'self' data: blob:;" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Raina记账本" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>Raina记账本 · 纯离线隐私支出账本</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">🔒 纯离线</span>
+        <h1>Raina记账本</h1>
+      </div>
+      <button id="privacyToggleBtn" class="icon-btn" title="切换隐私遮罩" aria-label="切换隐私遮罩">
+        <span id="privacyIcon">👁️</span>
+      </button>
+    </header>
+
+    <!-- 快捷指令/导入状态提示条 -->
+    <div id="toastBanner" class="toast-banner hidden" role="status"></div>
+
+    <!-- 主内容区域 -->
+    <main class="main-content">
+      <!-- Tab 1: 支出明细 -->
+      <section id="tab-ledger" class="tab-panel active">
+        <div class="summary-card">
+          <div class="summary-top">
+            <div>
+              <div class="summary-label">今日净支出</div>
+              <div class="summary-amount sensitive" id="todayNetAmount">¥0.00</div>
+            </div>
+            <div class="summary-pill" id="todayDateLabel">今天</div>
+          </div>
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span class="item-label">今日原消费</span>
+              <span class="item-val sensitive" id="todayGrossAmount">¥0.00</span>
+            </div>
+            <div class="summary-item">
+              <span class="item-label">今日已退款</span>
+              <span class="item-val refund-text sensitive" id="todayRefundAmount">¥0.00</span>
+            </div>
+            <div class="summary-item">
+              <span class="item-label">本月净支出</span>
+              <span class="item-val sensitive" id="monthNetAmount">¥0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="search" id="searchInput" class="search-input" placeholder="搜索商户、分类或渠道..." />
+          <select id="filterTypeSelect" class="filter-select" aria-label="筛选状态">
+            <option value="all">全部支出</option>
+            <option value="refunded">含退款</option>
+            <option value="netOnly">仅净支出</option>
+          </select>
+        </div>
+
+        <div id="expenseList" class="record-list"></div>
+      </section>
+
+      <!-- Tab 2: 退款核查 -->
+      <section id="tab-refunds" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>🔍 退款核查中心</h2>
+            <span class="badge-green" id="refundSummaryBadge">本月已退 ¥0.00</span>
+          </div>
+          <p class="card-desc">
+            自动将微信/支付宝的退款流水与原支出单关联核销。若出现“待核对退款”，说明暂未找到对应的原消费订单（可能是跨月或漏记）。
+          </p>
+        </div>
+
+        <div id="unmatchedRefundSection" class="hidden">
+          <h3 class="section-title warning-title">⚠️ 待核对退款（未匹配到原支出）</h3>
+          <div id="unmatchedRefundList" class="record-list"></div>
+        </div>
+
+        <h3 class="section-title">✅ 全部退款记录与核销明细</h3>
+        <div id="refundList" class="record-list"></div>
+      </section>
+
+      <!-- Tab 3: 导入与记账 -->
+      <section id="tab-import" class="tab-panel">
+        <div class="card">
+          <h2>📂 一键导入微信 / 支付宝账单</h2>
+          <p class="card-desc">
+            纯本地解析 CSV 账单文件（支持 UTF-8 / GBK），自动<strong>忽略收入</strong>、仅提取<strong>支出与退款</strong>，并自动去重。
+          </p>
+          <label class="upload-box" for="csvFileInput">
+            <span class="upload-icon">📄</span>
+            <span class="upload-text">点击选择手机「文件」中的 .csv 账单</span>
+            <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>⚡ 粘贴支付通知 / 短信智能记账</h2>
+          <p class="card-desc">
+            复制微信/支付宝付款通知、银行扣款短信或退款通知粘贴到下方，本地自动提取金额与商户：
+          </p>
+          <textarea id="smartTextInput" class="smart-textarea" rows="3" placeholder="例如：微信支付：你在瑞幸咖啡消费38.50元&#10;或：退款通知：瑞幸咖啡已退款38.50元"></textarea>
+          <button id="smartParseBtn" class="btn-primary full-width">智能识别并记账</button>
+        </div>
+
+        <div class="card">
+          <h2>✍️ 手动快速记一笔</h2>
+          <form id="manualForm" class="manual-form">
+            <div class="type-switch">
+              <label><input type="radio" name="manualType" value="expense" checked /> 支出</label>
+              <label><input type="radio" name="manualType" value="refund" /> 退款</label>
+            </div>
+            <div class="form-row">
+              <input type="number" step="0.01" min="0.01" id="manualAmount" placeholder="金额（元）" required />
+              <input type="text" id="manualMerchant" placeholder="商户/用途（如：瑞幸咖啡）" required />
+            </div>
+            <div class="form-row">
+              <select id="manualChannel">
+                <option value="微信支付">微信支付</option>
+                <option value="支付宝">支付宝</option>
+                <option value="Apple Pay">Apple Pay</option>
+                <option value="银行卡">银行卡</option>
+                <option value="现金/其他">现金/其他</option>
+              </select>
+              <input type="text" id="manualNote" placeholder="备注（选填）" />
+            </div>
+            <button type="submit" class="btn-secondary full-width">保存到本地账本</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>🔗 iPhone 快捷指令自动入账接口</h2>
+          <p class="card-desc">
+            在 iPhone「快捷指令」App 中配置自动化，付款后自动打开下方链接即可全自动入账（100% 本地处理，不经服务器）：
+          </p>
+          <div class="code-box" id="shortcutUrlExample">
+            ?action=add&type=expense&amount=38.5&merchant=瑞幸咖啡&channel=微信支付
+          </div>
+          <button id="copyShortcutBtn" class="btn-outline full-width">复制快捷指令模板</button>
+        </div>
+      </section>
+
+      <!-- Tab 4: 隐私与统计 -->
+      <section id="tab-privacy" class="tab-panel">
+        <div class="card privacy-status-card">
+          <div class="privacy-shield">🛡️</div>
+          <h2>零隐私泄露保障</h2>
+          <ul class="privacy-checklist">
+            <li>✅ 已启用浏览器内核级 CSP 限制（<code>connect-src 'none'</code>），禁止一切外网请求</li>
+            <li>✅ 所有数据仅存于手机本地 IndexedDB，无任何云端同步</li>
+            <li>✅ 仅关注支出与退款核查，自动过滤个人收入流水</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h2>📊 本月支出分类分布（按净支出）</h2>
+          <div id="categoryBreakdown" class="category-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>💾 本地备份与数据管理</h2>
+          <p class="card-desc">更换手机前可导出加密友好的本地 JSON 文件自行保存。</p>
+          <div class="action-grid">
+            <button id="exportJsonBtn" class="btn-secondary">导出本地备份 (JSON)</button>
+            <label class="btn-outline file-btn" for="importJsonInput">
+              恢复本地备份
+              <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <button id="clearAllBtn" class="btn-danger full-width" style="margin-top: 12px;">清空全部本地数据</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部导航栏 -->
+    <nav class="bottom-nav" aria-label="主导航">
+      <button class="nav-item active" data-tab="ledger">
+        <span class="nav-icon">📒</span>
+        <span class="nav-label">支出</span>
+      </button>
+      <button class="nav-item" data-tab="refunds">
+        <span class="nav-icon">🔄</span>
+        <span class="nav-label">核退款</span>
+      </button>
+      <button class="nav-item" data-tab="import">
+        <span class="nav-icon">➕</span>
+        <span class="nav-label">导入/记账</span>
+      </button>
+      <button class="nav-item" data-tab="privacy">
+        <span class="nav-icon">🔒</span>
+        <span class="nav-label">隐私/统计</span>
+      </button>
+    </nav>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

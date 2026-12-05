@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Raina记账本 核心逻辑自测</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; }
+    .pass { color: #059669; font-weight: 600; }
+    .fail { color: #dc2626; font-weight: 600; }
+    li { margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <h1>Raina记账本 核心逻辑自动化测试</h1>
+  <ul id="results"></ul>
+  <p id="summary"></p>
+
+  <script type="module">
+    import { classifyExpense } from '../js/classifier.js';
+    import { parseBillCsv, parseNotificationText } from '../js/parser.js';
+    import { analyzeRefunds } from '../js/refund.js';
+
+    const resultsEl = document.getElementById('results');
+    let passed = 0;
+    let failed = 0;
+
+    function assert(name, condition, detail = '') {
+      const li = document.createElement('li');
+      if (condition) {
+        passed += 1;
+        li.innerHTML = `<span class="pass">[PASS]</span> ${name}`;
+      } else {
+        failed += 1;
+        li.innerHTML = `<span class="fail">[FAIL]</span> ${name} ${detail}`;
+      }
+      resultsEl.appendChild(li);
+    }
+
+    // 1. 分类测试
+    assert(
+      '自动分类：瑞幸咖啡 -> 餐饮美食',
+      classifyExpense('瑞幸咖啡', '拿铁').category === '餐饮美食'
+    );
+    assert(
+      '自动分类：滴滴出行 -> 交通出行',
+      classifyExpense('滴滴出行', '快车').category === '交通出行'
+    );
+
+    // 2. 微信 CSV 解析（含支出、普通收入过滤、退款识别）
+    const wechatCsv = [
+      '微信支付账单明细,,,,,,,,',
+      '交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注',
+      '2026-12-06 09:10:00,商户消费,瑞幸咖啡,生椰拿铁,支出,¥28.00,零钱,支付成功,WX001,M001,/',
+      '2026-12-06 10:00:00,微信红包,朋友,红包,收入,¥88.00,零钱,已存入零钱,WX002,M002,/',
+      '2026-12-06 11:20:00,商户消费-退款,瑞幸咖啡,生椰拿铁退款,收入,¥28.00,零钱,已全额退款,WX003,M001,/'
+    ].join('\n');
+
+    const parsedWechat = parseBillCsv(wechatCsv);
+    assert('微信CSV：识别渠道为微信支付', parsedWechat.channel === '微信支付');
+    assert('微信CSV：忽略普通收入 1 笔', parsedWechat.ignoredIncomeCount === 1);
+    assert('微信CSV：提取出 1 笔支出 + 1 笔退款', parsedWechat.records.length === 2);
+    assert(
+      '微信CSV：准确识别退款类型',
+      parsedWechat.records[0].type === 'expense' && parsedWechat.records[1].type === 'refund'
+    );
+
+    // 3. 退款核查关联引擎测试
+    const analysis = analyzeRefunds(parsedWechat.records, '2026-12-06');
+    assert('退款核查：今日原消费 28.00', analysis.todayStats.grossExpense === 28);
+    assert('退款核查：今日已退款 28.00', analysis.todayStats.refunded === 28);
+    assert('退款核查：今日净支出 0.00', analysis.todayStats.netExpense === 0);
+    assert('退款核查：无未匹配退款', analysis.unmatchedRefunds.length === 0);
+
+    // 4. 智能文本解析测试
+    const textExp = parseNotificationText('微信支付：你在美团外卖消费35.60元');
+    assert(
+      '文本解析：支出金额与商户提取',
+      textExp && textExp.type === 'expense' && textExp.amount === 35.6 && textExp.merchant.includes('美团外卖')
+    );
+
+    const textRef = parseNotificationText('退款通知：淘宝旗舰店已退款120元');
+    assert(
+      '文本解析：退款识别',
+      textRef && textRef.type === 'refund' && textRef.amount === 120
+    );
+
+    const textInc = parseNotificationText('微信支付：收到转账100元');
+    assert('文本解析：忽略纯收入', textInc === null);
+
+    document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
+    window.__TEST_SUMMARY__ = { passed, failed };
+  </script>
+</body>
+</html>

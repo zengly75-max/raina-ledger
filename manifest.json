@@ -1,0 +1,18 @@
+{
+  "name": "Raina记账本",
+  "short_name": "Raina记账本",
+  "description": "纯离线个人支出与退款核查记账本，零联网保护个人隐私",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

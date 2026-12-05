@@ -270,6 +270,22 @@
       douyinSplitDecimal.length === 1 && douyinSplitDecimal[0].merchant === '桔县令官方旗舰店' && douyinSplitDecimal[0].amount === 39.8
     );
 
+    const douyinReviewNoise = parseNotificationBatch(
+      '蜜雪冰城旗舰店\n交易完成\n写评价 穿着感受还满意吗\n实付款 ¥19.90\n评价领1元'
+    );
+    assert(
+      '屏蔽写评价/穿着感受/评价领1元：提取顶部商户蜜雪冰城旗舰店',
+      douyinReviewNoise.length === 1 && douyinReviewNoise[0].merchant === '蜜雪冰城旗舰店' && douyinReviewNoise[0].amount === 19.9
+    );
+
+    const swappedAmountAndTime = parseNotificationBatch(
+      '陆诚商行\n-42.00\n12月4日 9:05\n黄饷咖喱蛋包饭\n-32.65\n12-03 13:43'
+    );
+    assert(
+      'OCR金额与时间错行+单位数小时补零：准确还原12-04与12-03日期',
+      swappedAmountAndTime.length === 2 && swappedAmountAndTime[0].date.endsWith('-12-04') && swappedAmountAndTime[0].time === '09:05' && swappedAmountAndTime[1].date.endsWith('-12-03')
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

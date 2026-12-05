@@ -356,9 +356,9 @@ function cleanOcrNoise(text) {
       ) {
         return false;
       }
-      // 跳过优惠券/折扣/评价返券干扰行（允许中间有OCR空格，如“评价领 1 元券”、“已领 3 元券”）
+      // 跳过优惠券/折扣/评价返券/评价引导干扰行（不管是否带“券”字或有空格）
       if (
-        /(?:已领\s*\d+(?:\.\d+)?\s*元券|返\s*\d+(?:\.\d+)?\s*元券|评价领\s*\d*(?:\.\d+)?\s*元?券|评价得\s*\d+(?:\.\d+)?\s*元|评价可帮助|评价可领|评价领券|商品好不好|评价一下|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/.test(
+        /(?:已领\s*\d+(?:\.\d+)?\s*元|返\s*\d+(?:\.\d+)?\s*元|评价领|评价得|评价可|写评价|满意吗|还满意|穿着感受|使用感受|可叠加使用|商品好不好|评价一下|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/.test(
           line
         )
       ) {
@@ -443,18 +443,30 @@ export function parseNotificationText(text) {
     const y = fullDtMatch[1];
     const m = String(fullDtMatch[2]).padStart(2, '0');
     const d = String(fullDtMatch[3]).padStart(2, '0');
-    const t = fullDtMatch[4] || '12:00:00';
+    let t = fullDtMatch[4] || '12:00:00';
+    const tParts = t.split(':');
+    if (tParts.length >= 2) {
+      t = `${tParts[0].padStart(2, '0')}:${tParts[1].padStart(2, '0')}:${(tParts[2] || '00').padStart(2, '0')}`;
+    }
     dateTimeStr = `${y}-${m}-${d} ${t}`;
   } else if (/昨天/.test(raw)) {
     const d = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 12:00:00`;
+    const hm = raw.match(/昨天\s*(\d{1,2}):(\d{2})/);
+    const t = hm ? `${hm[1].padStart(2, '0')}:${hm[2]}:00` : '12:00:00';
+    dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${t}`;
   } else if (/前天/.test(raw)) {
     const d = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
-    dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 12:00:00`;
+    const hm = raw.match(/前天\s*(\d{1,2}):(\d{2})/);
+    const t = hm ? `${hm[1].padStart(2, '0')}:${hm[2]}:00` : '12:00:00';
+    dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${t}`;
   } else if (mdTimeMatch) {
     const m = String(mdTimeMatch[1]).padStart(2, '0');
     const d = String(mdTimeMatch[2]).padStart(2, '0');
-    const t = mdTimeMatch[3] || '12:00:00';
+    let t = mdTimeMatch[3] || '12:00:00';
+    const tParts = t.split(':');
+    if (tParts.length >= 2) {
+      t = `${tParts[0].padStart(2, '0')}:${tParts[1].padStart(2, '0')}:${(tParts[2] || '00').padStart(2, '0')}`;
+    }
     dateTimeStr = `${now.getFullYear()}-${m}-${d} ${t}`;
   }
 
@@ -526,12 +538,14 @@ export function parseNotificationText(text) {
   }
 
   if (!merchant && lines.length > 1) {
-    // 从下往上优先找含中文且紧挨在时间/金额行上方的真实商户名，跳过顶部头像英文缩写或杂字
-    const reversed = [...lines].reverse();
-    const chineseCandidate = reversed.find(
+    // 订单卡片（含实付款/确认收货后付款/交易完成等）：商户名永远在顶部，从上往下找；
+    // 账单列表（微信/支付宝）：从下往上跳过头像缩写找紧邻时间行的真实中文商户名
+    const isOrderCard = /(?:实付款|确认收货后付款|交易完成|已完成|订单详情|申请售后)/.test(raw);
+    const searchOrder = isOrderCard ? lines : [...lines].reverse();
+    const chineseCandidate = searchOrder.find(
       (l) => l.length >= 2 && isValidMerchantLine(l) && /[\u4e00-\u9fa5]{2,}/.test(l) && !/^【/.test(l)
     );
-    const anyCandidate = reversed.find((l) => l.length >= 2 && isValidMerchantLine(l) && !/^【/.test(l));
+    const anyCandidate = searchOrder.find((l) => l.length >= 2 && isValidMerchantLine(l) && !/^【/.test(l));
     merchant = chineseCandidate || anyCandidate || '';
   }
 
@@ -654,12 +668,17 @@ export function parseNotificationBatch(text) {
   if (!isSingleOrderDetail && lines.length >= 4 && amountLineIndices.length >= 2) {
     const blocks = [];
     let prevEnd = 0;
+    const pureTimeLineRe = /^(?:今天|昨天|前天|\d{1,2}[月/-]\d{1,2}[日号]?)\s*\d{1,2}:\d{2}(?::\d{2})?$/;
     for (const idx of amountLineIndices) {
-      // 向上取最多 6 行（或到上一笔结尾），确保不会截断在“餐饮美食”上面的商户名
+      // 向上取最多 6 行，若金额行紧邻的下一行是纯时间行（OCR左右列错行），一并纳入本笔交易
       const sliceStart = Math.max(prevEnd, idx - 6);
-      const slice = lines.slice(sliceStart, idx + 1).join('\n');
+      let sliceEnd = idx + 1;
+      if (lines[sliceEnd] && pureTimeLineRe.test(lines[sliceEnd])) {
+        sliceEnd += 1;
+      }
+      const slice = lines.slice(sliceStart, sliceEnd).join('\n');
       const amountLine = lines[idx];
-      prevEnd = idx + 1;
+      prevEnd = sliceEnd;
       // 账单列表里，严格只认带“-”号（负号）的支出；正数金额（如收益 0.21、理财 50.00）一律跳过
       const isNegativeExpense = /-[0-9]+/.test(amountLine);
       if (!isNegativeExpense) {

@@ -1,3 +1,8 @@
 .DS_Store
 Thumbs.db
 *.log
+*.csv
+*.xlsx
+*.xls
+*备份*.json
+

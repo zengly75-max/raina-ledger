@@ -159,6 +159,24 @@
       billListOcr.length === 2 && billListOcr[0].merchant === '瑞幸咖啡' && billListOcr[1].merchant === '滴滴出行'
     );
 
+    const fixedCost = parseNotificationBatch('今天交房租2500块钱还有昨天汽车保养花了600块钱');
+    assert(
+      '固定开销与连续语音：拆出房租与汽车保养两条',
+      fixedCost.length === 2 && fixedCost[0].category === '固定开销' && fixedCost[1].category === '固定开销'
+    );
+
+    const billWithSummaryAndIncome = parseNotificationBatch('支出 ¥1250.00\n收入 ¥5000.00\n余额宝收益\n+12.50\n瑞幸咖啡\n-28.00');
+    assert(
+      '账单列表过滤汇总与收入：仅保留瑞幸咖啡 28.00',
+      billWithSummaryAndIncome.length === 1 && billWithSummaryAndIncome[0].merchant === '瑞幸咖啡' && billWithSummaryAndIncome[0].amount === 28
+    );
+
+    const orderDetailActualPay = parseNotificationBatch('订单详情\n评价领券\n喜茶门店\n商品总价 ¥50.00\n店铺优惠 -¥12.00\n实付款 ¥38.00\n再来一单');
+    assert(
+      '订单详情页：过滤评价领券，精准提取实付款 38.00',
+      orderDetailActualPay.length === 1 && orderDetailActualPay[0].merchant === '喜茶门店' && orderDetailActualPay[0].amount === 38
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

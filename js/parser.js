@@ -339,12 +339,35 @@ export function parseNotificationText(text) {
   if (!rawInput) return null;
   const raw = normalizeChineseNumbers(rawInput);
 
-  // 提取金额（支持：¥28.00、¥\n28.00、28.00元/块、-28.00、独立小数行 28.00）
+  // 1. 屏蔽账单汇总行（如“总支出 ¥1250.00”“本月支出”“支出合计”），防止当成单笔消费
+  if (/(?:总支出|总收入|本月支出|本月收入|支出合计|收入合计|月度账单|账单统计|共\d+笔)/.test(raw)) {
+    return null;
+  }
+
+  // 2. 识别是否为退款（兼容口语“退了、退钱、已退、退回来”）
+  const isRefund = /退款|退回|退货|返还|退了|退钱|已退/.test(raw);
+
+  // 3. 过滤收入、收益、理财分红、红包及明确带“+”号的正数非退款记录
+  const bodyWithoutBrand = raw.replace(/微信支付|支付宝|花呗|美团月付|抖音月付/g, '');
+  const isPureIncome =
+    !isRefund &&
+    (/收到转账|工资|入账|收款|转入|收到.*红包|收入|收益|利息|分红|返现|理财|余额宝|零钱通/.test(bodyWithoutBrand) ||
+      /(?:^|\n|\s)\+[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?/.test(raw)) &&
+    !/消费|付款|支付成功|付款成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
+  if (isPureIncome) return null;
+
+  // 4. 提取金额：优先匹配“实付款 / 实际支付 / 实付 / 合计支付”，避免抓到“原价 / 商品总价”
+  const cleanedForPrice = raw.replace(/(?:商品总价|原价|划线价|立减|优惠|折扣)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?/gi, '');
+  const actualPayMatch = raw.match(
+    /(?:实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
+  );
+  const priceSource = actualPayMatch ? null : (cleanedForPrice.trim() ? cleanedForPrice : raw);
   const amountMatch =
-    raw.match(/(?:¥|￥|RMB|人民币)[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
-    raw.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:元|块)/) ||
-    raw.match(/(?:^|\n|\s)-([0-9]+(?:\.[0-9]{1,2})?)(?:\s|$)/) ||
-    raw.match(/(?:^|\n)\s*([0-9]+\.[0-9]{2})\s*(?:\n|$)/);
+    actualPayMatch ||
+    priceSource.match(/(?:¥|￥|RMB|人民币)[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
+    priceSource.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:块钱|元|块)/) ||
+    priceSource.match(/(?:^|\n|\s)-([0-9]+(?:\.[0-9]{1,2})?)(?:\s|$)/) ||
+    priceSource.match(/(?:^|\n)\s*([0-9]+\.[0-9]{2})\s*(?:\n|$)/);
   if (!amountMatch) return null;
 
   const amount = parseAmount(amountMatch[1]);
@@ -375,16 +398,6 @@ export function parseNotificationText(text) {
     dateTimeStr = `${now.getFullYear()}-${m}-${d} ${t}`;
   }
 
-  // 识别是否为退款（兼容口语“退了、退钱、已退、退回来”）
-  const isRefund = /退款|退回|退货|返还|退了|退钱|已退/.test(raw);
-  // 若明显是纯收入且非退款（排除“微信支付/支付宝”渠道名称干扰），忽略
-  const bodyWithoutBrand = raw.replace(/微信支付|支付宝/g, '');
-  const isPureIncome =
-    !isRefund &&
-    /收到转账|工资|入账|收款|转入|收到.*红包/.test(bodyWithoutBrand) &&
-    !/消费|付款|支付|扣款|支出|支付成功|付款成功|花了|买了|付了/.test(bodyWithoutBrand);
-  if (isPureIncome) return null;
-
   // 识别支付渠道（支持花呗、美团月付、抖音月付等）
   let channel = '快捷记账';
   if (/花呗/.test(raw)) channel = '花呗';
@@ -410,9 +423,13 @@ export function parseNotificationText(text) {
 
   if (!merchant && lines.length > 1) {
     const ignoreLineRe =
-      /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块%\s:：/年月日号]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
+      /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|评价领券|去评价|评价|再来一单|申请售后|申请退款|联系商家|联系客服|查看物流|开发票|查看电子发票|订单详情|订单信息|商品详情|更多服务|分享|加入购物车|立即支付|实付款|实际支付|商品总价|原价|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块钱%\s:：/年月日号]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
     const candidate = lines.find(
-      (l) => !ignoreLineRe.test(l) && !/^[0-9.:：]/.test(l) && /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l)
+      (l) =>
+        !ignoreLineRe.test(l) &&
+        !/^[0-9.:：]/.test(l) &&
+        !/评价领券|再来一单|申请售后|联系商家|查看物流|商品总价|实付款/.test(l) &&
+        /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l)
     );
     if (candidate) {
       merchant = candidate;
@@ -464,22 +481,24 @@ export function parseNotificationBatch(text) {
 
   const normalized = normalizeChineseNumbers(rawInput);
 
-  // 1. 先检查是否为无标点连续语音（如“昨天瑞幸28元前天打车45块”），在每个“元/块”金额结尾后切一刀
+  // 1. 语音/连续文本多条切分：支持“元/块钱/块”后切分、连接词（还有/然后/以及/另外）切分、及日期词前切分
   const inlineSplit = normalized
-    .replace(/([0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块))(?!\s*$)/g, '$1\n')
+    .replace(/([0-9]+(?:\.[0-9]{1,2})?\s*(?:块钱|元|块))(?!\s*$)/g, '$1\n')
+    .replace(/(?:还有|然后|以及|另外|再加)/g, '\n')
+    .replace(/(?!^)(?=(?:今天|昨天|前天|\d{1,2}月\d{1,2}[日号]))/g, '\n')
     .split(/[，,。；;\r\n]+/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2);
 
-  const hasAmountRe = /(?:¥|￥|RMB|人民币|[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)|(?:^|\s)-[0-9]+(?:\.[0-9]{1,2})?|(?:^|\s)[0-9]+\.[0-9]{2}(?:\s|$))/i;
+  const hasAmountRe = /(?:¥|￥|RMB|人民币|[0-9]+(?:\.[0-9]{1,2})?\s*(?:块钱|元|块)|(?:^|\s)-[0-9]+(?:\.[0-9]{1,2})?|(?:^|\s)[0-9]+\.[0-9]{2}(?:\s|$)|(?:消费|花了|花|付了|付|退了|退款)[了\s]*[0-9]+)/i;
   const amountSegs = inlineSplit.filter((seg) => hasAmountRe.test(seg));
 
-  // 2. 若是多行账单列表截图（如每条占2~3行：商户名 \n 时间 \n -28.00），按金额行向上聚合商户与时间
+  // 2. 若是多行账单列表截图（如每条占2~3行：商户名 \n 时间 \n -28.00），过滤顶部汇总/收入行后按金额行切块
   const lines = rawInput
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  const lineAmountRe = /(?:^|\s)(?:¥|￥)?-?[0-9]+\.[0-9]{2}(?:\s*(?:元|块))?$/;
+    .filter((l) => l.length > 0 && !/^(?:支出|收入)\s*[¥￥]?\s*[0-9.,]+$/.test(l) && !/(?:总支出|总收入|本月支出|本月收入)/.test(l));
+  const lineAmountRe = /(?:^|\s)(?:¥|￥)?[+-]?[0-9]+\.[0-9]{2}(?:\s*(?:元|块))?$/;
   const amountLineIndices = [];
   lines.forEach((l, idx) => {
     if (lineAmountRe.test(l) || /(?:¥|￥)\s*[0-9]+/.test(l)) {
@@ -487,8 +506,9 @@ export function parseNotificationBatch(text) {
     }
   });
 
-  if (lines.length >= 4 && amountLineIndices.length >= 2) {
-    // 若每个金额行之间相隔 1~3 行，按账单列表块切分
+  // 只有当明确不是单个订单详情页（不含“实付款/商品总价/评价领券”）时，才按多条账单列表切块
+  const isSingleOrderDetail = /(?:实付款|实际支付|商品总价|原价|订单详情|评价领券|再来一单)/.test(rawInput);
+  if (!isSingleOrderDetail && lines.length >= 4 && amountLineIndices.length >= 2) {
     const blocks = [];
     let prevEnd = 0;
     for (const idx of amountLineIndices) {
@@ -497,7 +517,7 @@ export function parseNotificationBatch(text) {
       const rec = parseNotificationText(slice);
       if (rec) blocks.push(rec);
     }
-    if (blocks.length >= 2) return blocks;
+    if (blocks.length > 0) return blocks;
   }
 
   // 3. 多条语音或单行多条文本（每个片段自带金额与商户）

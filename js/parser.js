@@ -334,13 +334,51 @@ function normalizeChineseNumbers(str) {
     });
 }
 
+/**
+ * 预处理截屏 OCR 中的顶部导航、月度汇总行与优惠券干扰文案
+ */
+function cleanOcrNoise(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((line) => {
+      if (!line) return false;
+      // 跳过同时出现“支出”和“收入”的月度汇总行（如“支出¥3847.50 收入¥0.00”）
+      if (/支出\s*[¥￥]?\s*[0-9.,]+/.test(line) && /收入\s*[¥￥]?\s*[0-9.,]+/.test(line)) {
+        return false;
+      }
+      // 跳过汇总统计、导航 Tab 栏、状态栏
+      if (
+        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|抖音商城|来自抖音极速版|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|5G|4G|LTE|Wi-Fi)[>›\s]*$/i.test(
+          line
+        )
+      ) {
+        return false;
+      }
+      // 跳过优惠券/折扣/评价返券干扰行（如“已领3元券”、“返3元券”、“60减0.6”、“评价得1元券”）
+      if (
+        /(?:已领\d+(?:\.\d+)?元券|返\d+(?:\.\d+)?元券|评价领\d+(?:\.\d+)?元券|评价得\d+(?:\.\d+)?元|评价可帮助\d+人|评价可领|评价领券|商品好不好，评价一下|\d+减\d+(?:\.\d+)?|\d+(?:\.\d+)?折起|共\s*\d+\s*件)/.test(
+          line
+        )
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .join('\n');
+}
+
 export function parseNotificationText(text) {
   const rawInput = String(text || '').trim();
   if (!rawInput) return null;
-  const raw = normalizeChineseNumbers(rawInput);
+  const raw = normalizeChineseNumbers(cleanOcrNoise(rawInput));
 
-  // 1. 屏蔽账单汇总行（如“总支出 ¥1250.00”“本月支出”“支出合计”），防止当成单笔消费
-  if (/(?:总支出|总收入|本月支出|本月收入|支出合计|收入合计|月度账单|账单统计|共\d+笔)/.test(raw)) {
+  // 1. 屏蔽账单汇总行、交易关闭订单、0元实付订单
+  if (
+    /(?:总支出|总收入|本月支出|本月收入|支出合计|收入合计|月度账单|账单统计|共\d+笔)/.test(raw) ||
+    /交易关闭/.test(raw) ||
+    /实付款\s*[¥￥]?\s*0(?:\.00)?(?:\s|$)/.test(raw)
+  ) {
     return null;
   }
 
@@ -359,11 +397,11 @@ export function parseNotificationText(text) {
       )
     : /退款|退回|退货|返还|退了|退钱|已退/.test(rawWithoutRefundButtons);
 
-  // 3. 过滤收入、收益、理财分红、红包及明确带“+”号的正数非退款记录
+  // 3. 过滤收入、收益发放、理财分红、红包及明确带“+”号的正数非退款记录
   const bodyWithoutBrand = raw.replace(/微信支付|支付宝|花呗|美团月付|抖音月付/g, '');
   const isPureIncome =
     !isRefund &&
-    (/收到转账|工资|入账|收款|转入|收到.*红包|收入|收益|利息|分红|返现|理财|余额宝|零钱通/.test(bodyWithoutBrand) ||
+    (/收到转账|工资|入账|收款|转入|收到.*红包|收益发放|余额宝-?收益|零钱通收益|收入|利息|分红|返现/.test(bodyWithoutBrand) ||
       /(?:^|\n|\s)\+[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?/.test(raw)) &&
     !/消费|付款|支付成功|付款成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
@@ -461,7 +499,10 @@ export function parseNotificationText(text) {
         }
         if (merchant) break;
       } else if (/[>＞›❯》]/.test(line)) {
-        const leftPart = line.split(/[>＞›❯》]/)[0].trim();
+        const leftPart = line
+          .split(/[>＞›❯》]/)[0]
+          .replace(/(?:直播|旗舰|品牌|自营)\s*$/g, '')
+          .trim();
         if (isValidMerchantLine(leftPart)) {
           merchant = leftPart;
           break;
@@ -475,6 +516,14 @@ export function parseNotificationText(text) {
     if (candidate) {
       merchant = candidate;
     }
+  }
+
+  // 清洗微信账单常见前缀（如“扫二维码付款-给陆诚商行”、“转账-转给美宜佳”）
+  if (merchant) {
+    merchant = merchant
+      .replace(/^(?:扫二维码付款-给|二维码收付款-给|转账-转给)/, '')
+      .replace(/\s*(?:直播|h\.\s*直播)\s*$/, '')
+      .trim();
   }
 
   // 口语/单行文本清洗提取商户或消费用途（兼容“商户+金额”和“金额+商户/用途”两种语序）
@@ -520,9 +569,10 @@ export function parseNotificationBatch(text) {
   const rawInput = String(text || '').trim();
   if (!rawInput) return [];
 
-  const normalized = normalizeChineseNumbers(rawInput);
+  const cleanedInput = cleanOcrNoise(rawInput);
+  const normalized = normalizeChineseNumbers(cleanedInput);
 
-  // 1. 语音/连续文本多条切分：支持“元/块钱/块”后切分、连接词（还有/然后/以及/另外/并且/且/顺便/外加/加上）切分、及日期词前切分
+  // 1. 语音/连续文本多条切分：支持“元/块钱/块”后切分、连接词切分、及日期词前切分
   const inlineSplit = normalized
     .replace(/([0-9]+(?:\.[0-9]{1,2})?\s*(?:块钱|元|块))(?!\s*$)/g, '$1\n')
     .replace(/(?:还有|然后|以及|另外|再加|并且|顺便|外加|加上|且)/g, '\n')
@@ -534,30 +584,60 @@ export function parseNotificationBatch(text) {
   const hasAmountRe = /(?:¥|￥|RMB|人民币|[0-9]+(?:\.[0-9]{1,2})?\s*(?:块钱|元|块)|(?:^|\s)-[0-9]+(?:\.[0-9]{1,2})?|(?:^|\s)[0-9]+\.[0-9]{2}(?:\s|$)|(?:消费|花了|花|付了|付|退了|退款)[了\s]*[0-9]+)/i;
   const amountSegs = inlineSplit.filter((seg) => hasAmountRe.test(seg));
 
-  // 2. 若是多行账单列表截图（如每条占2~3行：商户名 \n 时间 \n -28.00），过滤顶部汇总/收入行后按金额行切块
-  const lines = rawInput
+  const lines = cleanedInput
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !/^(?:支出|收入)\s*[¥￥]?\s*[0-9.,]+$/.test(l) && !/(?:总支出|总收入|本月支出|本月收入)/.test(l));
-  const lineAmountRe = /(?:^|\s)(?:¥|￥)?[+-]?[0-9]+\.[0-9]{2}(?:\s*(?:元|块))?$/;
+    .filter((l) => l.length > 0);
+
+  // 2A. 识别美团/抖音多笔订单卡片列表（多个含“>”的订单头）
+  const orderHeaderIndices = [];
+  lines.forEach((l, idx) => {
+    if (
+      /[>＞›❯》]/.test(l) &&
+      !/(?:收支统计|收支分析)/.test(l) &&
+      /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l.split(/[>＞›❯》]/)[0])
+    ) {
+      orderHeaderIndices.push(idx);
+    }
+  });
+  if (orderHeaderIndices.length >= 2) {
+    const orderBlocks = [];
+    for (let i = 0; i < orderHeaderIndices.length; i += 1) {
+      const start = orderHeaderIndices[i];
+      const end = i + 1 < orderHeaderIndices.length ? orderHeaderIndices[i + 1] : lines.length;
+      const slice = lines.slice(start, end).join('\n');
+      const rec = parseNotificationText(slice);
+      if (rec) orderBlocks.push(rec);
+    }
+    if (orderBlocks.length > 0) return orderBlocks;
+  }
+
+  // 2B. 若是微信/支付宝账单列表截图（如：商户名 \n 时间 \n -28.00），按金额行切块并过滤无负号收益
+  const lineAmountRe = /(?:^|\s)(?:¥|￥)?[+-]?[0-9]+(?:\.[0-9]{1,2})?(?:\s*(?:元|块))?$/;
   const amountLineIndices = [];
   lines.forEach((l, idx) => {
-    if (lineAmountRe.test(l) || /(?:¥|￥)\s*[0-9]+/.test(l)) {
+    if ((lineAmountRe.test(l) && /[0-9]+\.[0-9]{2}/.test(l)) || /(?:¥|￥)\s*[0-9]+/.test(l)) {
       amountLineIndices.push(idx);
     }
   });
 
-  // 只有当明确不是单个订单详情页（不含订单状态/实付款/促销词）时，才按多条账单列表切块
   const isSingleOrderDetail =
-    /(?:实付款|实际支付|确认收货后付款|先用后付|商品总价|原价|订单详情|评价领券|评价可领|可返|再来一单|待收货|待发货|待评价|申请售后|订单编号|下单时间|成交时间)/.test(
-      rawInput
+    orderHeaderIndices.length <= 1 &&
+    /(?:实付款|实际支付|确认收货后付款|先用后付|商品总价|原价|订单详情|申请售后|订单编号|下单时间|成交时间)/.test(
+      cleanedInput
     );
   if (!isSingleOrderDetail && lines.length >= 4 && amountLineIndices.length >= 2) {
     const blocks = [];
     let prevEnd = 0;
     for (const idx of amountLineIndices) {
       const slice = lines.slice(prevEnd, idx + 1).join('\n');
+      const amountLine = lines[idx];
       prevEnd = idx + 1;
+      // 账单列表里，不带负号的正数金额（如 0.21 收益）除非明确含“付款成功/实付”，否则跳过
+      const isNegativeExpense = /-[0-9]+/.test(amountLine);
+      if (!isNegativeExpense && !/(?:付款成功|支付成功|实付)/.test(slice)) {
+        continue;
+      }
       const rec = parseNotificationText(slice);
       if (rec) blocks.push(rec);
     }
@@ -575,6 +655,6 @@ export function parseNotificationBatch(text) {
   }
 
   // 4. 单笔支付成功页 OCR 或单句语音
-  const single = parseNotificationText(rawInput);
+  const single = parseNotificationText(cleanedInput);
   return single ? [single] : [];
 }

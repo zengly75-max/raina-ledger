@@ -214,6 +214,38 @@
       andVoice.length === 2 && andVoice[0].merchant === '买烟' && andVoice[0].amount === 20 && andVoice[1].merchant === '买水' && andVoice[1].amount === 3
     );
 
+    const douyinRealShot = parseNotificationBatch(
+      '全部\n待支付\n待发货\n挣圆子 >\n交易关闭\n¥12.66\n7天无理由退货\n极速退款成功\n实付款 ¥0.00\n来自抖音极速版\n桔县令官方旗舰店 直播 >\n交易完成\n¥79.80\n实付款 ¥39.80\n申请售后\n去评价\n再买一单'
+    );
+    assert(
+      '真实截图1(抖音商城)：跳过交易关闭0元单，只记桔县令官方旗舰店 39.80支出',
+      douyinRealShot.length === 1 && douyinRealShot[0].type === 'expense' && douyinRealShot[0].merchant === '桔县令官方旗舰店' && douyinRealShot[0].amount === 39.8
+    );
+
+    const alipayRealShot = parseNotificationBatch(
+      '12月\n支出 ¥1,102.43 收入 ¥0.00\n收支分析 >\n邻里·手打柠檬茶(西丽地铁站店)外卖...\n餐饮美食\n今天 00:22\n-7.80\n余额宝-收益发放\n投资理财\n昨天 06:26\n0.21\n苹果商店美区苹果礼品卡\n文化休闲\n昨天 02:34\n-177.00'
+    );
+    assert(
+      '真实截图2(支付宝)：过滤汇总与余额宝收益0.21，记入7.80与177.00',
+      alipayRealShot.length === 2 && alipayRealShot[0].amount === 7.8 && alipayRealShot[1].amount === 177
+    );
+
+    const wechatRealShot = parseNotificationBatch(
+      '2026年12月\n支出¥3847.50 收入¥0.00\n扫二维码付款-给陆诚商行\n12月4日 15:25\n-42.00\n星河WORLD一期物业服务中心\n12月3日 22:23\n-5.00\n深圳市顺易通信息科技有...\n12月3日 20:10\n-225.00'
+    );
+    assert(
+      '真实截图3(微信账单)：过滤月汇总，清洗陆诚商行、识别物业与顺易通停车为固定开销',
+      wechatRealShot.length === 3 && wechatRealShot[0].merchant === '陆诚商行' && wechatRealShot[1].category === '固定开销' && wechatRealShot[2].category === '固定开销'
+    );
+
+    const meituanRealShot = parseNotificationBatch(
+      '全部订单\n待评价\n评价领券\n退款/售后\n杨哥柳州螺蛳粉(茶光店) > 已完成\n60减0.6\n9.33折起\n¥27.87\n共3件\n评价可帮助15人选购\nSomething For(咖啡·创智云城店) > 已完成\n已领3元券\n返3元券\n¥44\n共2件\n评价得1元券，可叠加使用'
+    );
+    assert(
+      '真实截图4(美团订单)：屏蔽评价领券/退款售后，记入螺蛳粉27.87与Something For 44支出',
+      meituanRealShot.length === 2 && meituanRealShot[0].type === 'expense' && meituanRealShot[0].amount === 27.87 && meituanRealShot[1].type === 'expense' && meituanRealShot[1].amount === 44
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

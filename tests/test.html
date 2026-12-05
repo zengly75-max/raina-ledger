@@ -208,6 +208,12 @@
       paidStatusOrder.length === 1 && paidStatusOrder[0].type === 'expense' && paidStatusOrder[0].merchant === '南城香早餐' && paidStatusOrder[0].amount === 18.5
     );
 
+    const andVoice = parseNotificationBatch('今天买烟20元且买水3元');
+    assert(
+      '连接词“且”拆条：买烟20元 + 买水3元',
+      andVoice.length === 2 && andVoice[0].merchant === '买烟' && andVoice[0].amount === 20 && andVoice[1].merchant === '买水' && andVoice[1].amount === 3
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

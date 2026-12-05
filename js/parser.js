@@ -522,10 +522,10 @@ export function parseNotificationBatch(text) {
 
   const normalized = normalizeChineseNumbers(rawInput);
 
-  // 1. 语音/连续文本多条切分：支持“元/块钱/块”后切分、连接词（还有/然后/以及/另外）切分、及日期词前切分
+  // 1. 语音/连续文本多条切分：支持“元/块钱/块”后切分、连接词（还有/然后/以及/另外/并且/且/顺便/外加/加上）切分、及日期词前切分
   const inlineSplit = normalized
     .replace(/([0-9]+(?:\.[0-9]{1,2})?\s*(?:块钱|元|块))(?!\s*$)/g, '$1\n')
-    .replace(/(?:还有|然后|以及|另外|再加)/g, '\n')
+    .replace(/(?:还有|然后|以及|另外|再加|并且|顺便|外加|加上|且)/g, '\n')
     .replace(/(?<!\d)(?!^)(?=(?:今天|昨天|前天|\d{1,2}月\d{1,2}[日号]))/g, '\n')
     .split(/[，,。；;\r\n]+/)
     .map((s) => s.trim())

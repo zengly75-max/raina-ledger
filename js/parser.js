@@ -295,10 +295,12 @@ export function parseNotificationText(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
 
-  // 提取金额（优先匹配带元/￥/¥/RMB的数字）
+  // 提取金额（优先匹配带元/￥/¥/RMB的数字，其次匹配独立行或负号金额如 -28.00）
   const amountMatch =
     raw.match(/(?:¥|￥|RMB|人民币)\s*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
-    raw.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*元/);
+    raw.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*元/) ||
+    raw.match(/(?:^|\n|\s)-([0-9]+\.[0-9]{1,2})(?:\s|$)/) ||
+    raw.match(/(?:^|\n)\s*([0-9]+\.[0-9]{2})\s*(?:\n|$)/);
   if (!amountMatch) return null;
 
   const amount = parseAmount(amountMatch[1]);
@@ -311,30 +313,43 @@ export function parseNotificationText(text) {
   const isPureIncome =
     !isRefund &&
     /收到转账|工资|入账|收款|转入|收到.*红包/.test(bodyWithoutBrand) &&
-    !/消费|付款|支付|扣款|支出/.test(bodyWithoutBrand);
+    !/消费|付款|支付|扣款|支出|支付成功|付款成功/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
   // 识别支付渠道
   let channel = '快捷记账';
-  if (/微信/.test(raw)) channel = '微信支付';
-  else if (/支付宝/.test(raw)) channel = '支付宝';
+  if (/微信|零钱/.test(raw)) channel = '微信支付';
+  else if (/支付宝|花呗|余额宝/.test(raw)) channel = '支付宝';
   else if (/Apple\s*Pay|云闪付/i.test(raw)) channel = 'Apple Pay';
   else if (/银行|信用卡|储蓄卡/.test(raw)) channel = '银行卡';
 
-  // 提取商户名称
+  // 提取商户名称（兼容单行通知与截屏 OCR 多行文本）
   let merchant = '日常消费';
   const merchantMatch =
-    raw.match(/(?:在|向|商户|收款方[:：]?)\s*([^\s，,。；;！!：:0-9¥￥]{2,20})/) ||
+    raw.match(/(?:收款方|商户|商家)[:：\s]+([^\n\r]{2,24})/) ||
+    raw.match(/(?:在|向)\s*([^\s，,。；;！!：:0-9¥￥]{2,20})/) ||
     raw.match(/([^\s，,。；;！!：:0-9¥￥]{2,20}?)(?:已退款|消费|付款)/);
+
   if (merchantMatch && merchantMatch[1]) {
     merchant = merchantMatch[1].replace(/^(?:微信支付|支付宝|您|你)/, '').trim() || '日常消费';
+  } else {
+    // 多行截屏 OCR 回退：寻找“支付成功/付款成功”附近非数字、非状态词的短行作为商户名
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length >= 2 && l.length <= 24);
+    const ignoreRe = /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单)$|^[¥￥\-0-9.,元\s]+$/;
+    const candidate = lines.find((l) => !ignoreRe.test(l));
+    if (candidate) {
+      merchant = candidate;
+    }
   }
 
   return createLedgerRecord({
     type: isRefund ? 'refund' : 'expense',
     amount,
     merchant,
-    note: raw.slice(0, 60),
+    note: raw.replace(/\s+/g, ' ').slice(0, 60),
     channel
   });
 }

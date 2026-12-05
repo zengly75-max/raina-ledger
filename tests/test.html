@@ -87,6 +87,12 @@
     const textInc = parseNotificationText('微信支付：收到转账100元');
     assert('文本解析：忽略纯收入', textInc === null);
 
+    const ocrMulti = parseNotificationText('支付成功\n瑞幸咖啡\n¥28.00\n支付方式 零钱');
+    assert(
+      'OCR多行截屏：提取金额与商户',
+      ocrMulti && ocrMulti.type === 'expense' && ocrMulti.amount === 28 && ocrMulti.merchant === '瑞幸咖啡' && ocrMulti.channel === '微信支付'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

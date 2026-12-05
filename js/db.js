@@ -110,8 +110,15 @@ export async function bulkInsertWithDedup(records) {
 
     let inserted = 0;
     let skipped = 0;
+    const batchSeen = new Set();
 
     for (const rec of records) {
+      if (batchSeen.has(rec.dedupKey)) {
+        skipped += 1;
+        continue;
+      }
+      batchSeen.add(rec.dedupKey);
+
       const checkReq = dedupIndex.get(rec.dedupKey);
       checkReq.onsuccess = () => {
         if (checkReq.result) {

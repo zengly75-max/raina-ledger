@@ -99,12 +99,12 @@ export function normalizeDateTime(timeStr) {
 /**
  * 生成唯一去重键，避免重复导入同一份账单或重复识别同一笔消费
  */
-export function buildDedupKey({ channel, type, tradeNo, dateTimeText, date, amount, merchant }) {
+export function buildDedupKey({ channel, type, tradeNo, date, amount, merchant }) {
   if (tradeNo && tradeNo !== '/' && tradeNo.length >= 8) {
     return `${channel}:${type}:NO:${tradeNo}`;
   }
-  const timePart = channel === '快捷记账' ? date : dateTimeText;
-  return `${channel}:${type}:${timePart}:${amount.toFixed(2)}:${merchant}`;
+  const cleanM = String(merchant || '').replace(/\s+/g, '').toLowerCase();
+  return `${type}:${date}:${amount.toFixed(2)}:${cleanM}`;
 }
 
 /**
@@ -347,11 +347,12 @@ function cleanOcrNoise(text) {
       if (/支出\s*[¥￥]?\s*[0-9.,]+/.test(line) && /收入\s*[¥￥]?\s*[0-9.,]+/.test(line)) {
         return false;
       }
-      // 跳过汇总统计、导航 Tab 栏、状态栏
+      // 跳过汇总统计、导航 Tab 栏、状态栏、账单分类小字、扣款方式说明
       if (
-        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|抖音商城|来自抖音极速版|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|5G|4G|LTE|Wi-Fi)[>›\s]*$/i.test(
+        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|抖音商城|来自抖音极速版|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|自动扣款|免密支付|先用后付|等待确认收货|付款成功，份额确认中|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|生活服务|5G|4G|LTE|Wi-Fi)[>›＞\s]*$/i.test(
           line
-        )
+        ) ||
+        /收支分析|收支统计|自动扣款|免密支付/.test(line)
       ) {
         return false;
       }
@@ -475,17 +476,17 @@ export function parseNotificationText(text) {
     .filter((l) => l.length >= 1 && l.length <= 32);
 
   const ignoreLineRe =
-    /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|评价领券|评价可领|去评价|评价|再来一单|申请售后|申请退款|退货退款|联系商家|联系客服|查看物流|开发票|查看电子发票|订单详情|订单信息|商品详情|更多服务|更多|分享|加入购物车|立即支付|待收货|待发货|待评价|待付款|已发货|已收货|已完成|已付款|交易成功|先用后付|实付款|实际支付|确认收货后付款|商品总价|原价|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块钱%\s:：/年月日号>＞›❯》]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
+    /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|评价领券|评价可领|去评价|评价|再来一单|申请售后|申请退款|退货退款|联系商家|联系客服|查看物流|开发票|查看电子发票|订单详情|订单信息|商品详情|更多服务|更多|分享|加入购物车|立即支付|待收货|待发货|待评价|待付款|已发货|已收货|已完成|已付款|交易成功|先用后付|实付款|实际支付|确认收货后付款|商品总价|原价|收支分析|收支统计|自动扣款|免密支付|接受预订|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块钱%\s:：/年月日号>＞›❯》]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
   const isValidMerchantLine = (l) =>
     l &&
     !ignoreLineRe.test(l) &&
     !/^[0-9.:：]/.test(l) &&
-    !/评价领券|评价可领|可领|可返|再来一单|申请售后|申请退款|退货退款|联系商家|查看物流|商品总价|实付款|确认收货后付款|订单编号|下单时间|极速退款|无理由退货|已付款|买家已付款|卖家已发货|待付款|待发货|待收货|待评价|已收货|已完成|交易成功|交易关闭|支付成功|付款成功/.test(
+    !/评价领券|评价可领|可领|可返|再来一单|申请售后|申请退款|退货退款|联系商家|查看物流|商品总价|实付款|确认收货后付款|订单编号|下单时间|极速退款|无理由退货|已付款|买家已付款|卖家已发货|待付款|待发货|待收货|待评价|已收货|已完成|交易成功|交易关闭|支付成功|付款成功|收支分析|收支统计|自动扣款|免密支付|接受预订/.test(
       l
     ) &&
     /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l);
 
-  // 优先查找订单详情页中“> / ＞ / › / ❯”符号左边的文字（即使右边跟着“已完成/已收货/待收货”等状态）
+  // 优先查找订单详情页中“> / ＞ / › / ❯”符号左边的文字，或带“已完成/已收货/交易完成”左边的商户名
   if (!merchant && lines.length > 1) {
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
@@ -503,6 +504,12 @@ export function parseNotificationText(text) {
           .split(/[>＞›❯》]/)[0]
           .replace(/(?:直播|旗舰|品牌|自营)\s*$/g, '')
           .trim();
+        if (isValidMerchantLine(leftPart)) {
+          merchant = leftPart;
+          break;
+        }
+      } else if (/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(line)) {
+        const leftPart = line.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, '').trim();
         if (isValidMerchantLine(leftPart)) {
           merchant = leftPart;
           break;
@@ -589,14 +596,19 @@ export function parseNotificationBatch(text) {
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
-  // 2A. 识别美团/抖音多笔订单卡片列表（多个含“>”的订单头）
+  // 2A. 识别美团/抖音多笔订单卡片列表（支持带“>”的头行，或即使OCR漏掉浅色“>”但带有“已完成/交易完成”或下一行是“接受预订”的头行）
   const orderHeaderIndices = [];
   lines.forEach((l, idx) => {
-    if (
+    const nextLine = lines[idx + 1] || '';
+    const hasArrowHead =
       /[>＞›❯》]/.test(l) &&
       !/(?:收支统计|收支分析)/.test(l) &&
-      /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l.split(/[>＞›❯》]/)[0])
-    ) {
+      /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l.split(/[>＞›❯》]/)[0]);
+    const hasStatusHead =
+      /\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(l) &&
+      /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''));
+    const nextIsOrderSub = /^(?:接受预订|交易完成|交易关闭|已完成)/.test(nextLine) && !/[¥￥\d]/.test(l);
+    if (hasArrowHead || hasStatusHead || nextIsOrderSub) {
       orderHeaderIndices.push(idx);
     }
   });

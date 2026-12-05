@@ -126,7 +126,8 @@
     const batchVoice = parseNotificationBatch('昨天瑞幸咖啡28元，前天滴滴打车45块，12月4号美团外卖36元');
     assert(
       '批量语音解析：一次性拆出3条不同日期记录',
-      batchVoice.length === 3 && batchVoice[0].amount === 28 && batchVoice[1].amount === 45 && batchVoice[2].date.endsWith('-12-04')
+      batchVoice.length === 3 && batchVoice[0].amount === 28 && batchVoice[1].amount === 45 && batchVoice[2].date.endsWith('-12-04'),
+      JSON.stringify(batchVoice)
     );
 
     const batchSingleOcr = parseNotificationBatch('支付成功\n喜茶\n¥29.00\n支付方式 零钱');

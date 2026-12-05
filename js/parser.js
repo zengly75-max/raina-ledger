@@ -485,7 +485,7 @@ export function parseNotificationBatch(text) {
   const inlineSplit = normalized
     .replace(/([0-9]+(?:\.[0-9]{1,2})?\s*(?:块钱|元|块))(?!\s*$)/g, '$1\n')
     .replace(/(?:还有|然后|以及|另外|再加)/g, '\n')
-    .replace(/(?!^)(?=(?:今天|昨天|前天|\d{1,2}月\d{1,2}[日号]))/g, '\n')
+    .replace(/(?<!\d)(?!^)(?=(?:今天|昨天|前天|\d{1,2}月\d{1,2}[日号]))/g, '\n')
     .split(/[，,。；;\r\n]+/)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2);
@@ -520,8 +520,8 @@ export function parseNotificationBatch(text) {
     if (blocks.length > 0) return blocks;
   }
 
-  // 3. 多条语音或单行多条文本（每个片段自带金额与商户）
-  if (amountSegs.length >= 2) {
+  // 3. 多条语音或单行多条文本（每个片段自带金额与商户，单笔订单详情页不拆）
+  if (!isSingleOrderDetail && amountSegs.length >= 2) {
     const results = [];
     for (const seg of amountSegs) {
       const rec = parseNotificationText(seg);

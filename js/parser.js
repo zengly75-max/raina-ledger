@@ -356,8 +356,11 @@ export function parseNotificationText(text) {
     !/消费|付款|支付成功|付款成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
-  // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，避免抓到“原价 / 商品总价”
-  const cleanedForPrice = raw.replace(/(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?/gi, '');
+  // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，剔除原价/可领/可返等促销金额
+  const cleanedForPrice = raw.replace(
+    /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
+    ''
+  );
   const actualPayMatch = raw.match(
     /(?:确认收货后付款|确认收货后支付|先用后付|月付金额|实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款|应付金额)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
   );
@@ -422,26 +425,29 @@ export function parseNotificationText(text) {
     .filter((l) => l.length >= 1 && l.length <= 32);
 
   const ignoreLineRe =
-    /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|评价领券|去评价|评价|再来一单|申请售后|申请退款|联系商家|联系客服|查看物流|开发票|查看电子发票|订单详情|订单信息|商品详情|更多服务|更多|分享|加入购物车|立即支付|实付款|实际支付|确认收货后付款|商品总价|原价|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块钱%\s:：/年月日号>›]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
+    /^(?:支付成功|付款成功|完成|微信支付|支付宝|零钱|花呗|银行卡|支付方式|优惠|账单详情|商家订单|全部账单|交易详情|付款详情|退款成功|已全额退款|评价领券|评价可领|去评价|评价|再来一单|申请售后|申请退款|联系商家|联系客服|查看物流|开发票|查看电子发票|订单详情|订单信息|商品详情|更多服务|更多|分享|加入购物车|立即支付|待收货|待发货|待评价|已发货|交易成功|先用后付|实付款|实际支付|确认收货后付款|商品总价|原价|5G|4G|LTE|Wi-Fi|中国移动|中国联通|中国电信)$|^[¥￥\-+0-9.,元块钱%\s:：/年月日号>＞›❯》]+$|^\d{1,2}:\d{2}(?::\d{2})?$|^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}/;
   const isValidMerchantLine = (l) =>
     l &&
     !ignoreLineRe.test(l) &&
     !/^[0-9.:：]/.test(l) &&
-    !/评价领券|再来一单|申请售后|联系商家|查看物流|商品总价|实付款|确认收货后付款/.test(l) &&
+    !/评价领券|评价可领|可领|可返|再来一单|申请售后|联系商家|查看物流|商品总价|实付款|确认收货后付款|订单编号|下单时间/.test(l) &&
     /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l);
 
-  // 优先查找订单详情页中“>”或“›”符号前面同行或上一行的店铺名
+  // 优先查找订单详情页中“> / ＞ / › / ❯”符号前面同行或上方1~2行的店铺名
   if (!merchant && lines.length > 1) {
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
-      if (/^[>›]+$/.test(line) && i > 0) {
-        const prev = lines[i - 1].replace(/[>›\s]+$/g, '').trim();
-        if (isValidMerchantLine(prev)) {
-          merchant = prev;
-          break;
+      if (/^[>＞›❯》]+$/.test(line) && i > 0) {
+        for (let back = 1; back <= 2 && i - back >= 0; back += 1) {
+          const prev = lines[i - back].replace(/[>＞›❯》\s]+$/g, '').trim();
+          if (isValidMerchantLine(prev)) {
+            merchant = prev;
+            break;
+          }
         }
-      } else if (/[>›]\s*$/.test(line)) {
-        const stripped = line.replace(/[>›\s]+$/g, '').trim();
+        if (merchant) break;
+      } else if (/[>＞›❯》]\s*$/.test(line)) {
+        const stripped = line.replace(/[>＞›❯》\s]+$/g, '').trim();
         if (isValidMerchantLine(stripped)) {
           merchant = stripped;
           break;
@@ -527,8 +533,11 @@ export function parseNotificationBatch(text) {
     }
   });
 
-  // 只有当明确不是单个订单详情页（不含“实付款/商品总价/评价领券/确认收货后付款”）时，才按多条账单列表切块
-  const isSingleOrderDetail = /(?:实付款|实际支付|确认收货后付款|商品总价|原价|订单详情|评价领券|再来一单)/.test(rawInput);
+  // 只有当明确不是单个订单详情页（不含订单状态/实付款/促销词）时，才按多条账单列表切块
+  const isSingleOrderDetail =
+    /(?:实付款|实际支付|确认收货后付款|先用后付|商品总价|原价|订单详情|评价领券|评价可领|可返|再来一单|待收货|待发货|待评价|申请售后|订单编号|下单时间|成交时间)/.test(
+      rawInput
+    );
   if (!isSingleOrderDetail && lines.length >= 4 && amountLineIndices.length >= 2) {
     const blocks = [];
     let prevEnd = 0;

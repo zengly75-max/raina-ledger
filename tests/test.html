@@ -184,6 +184,12 @@
       arrowMerchantPay.length === 1 && arrowMerchantPay[0].merchant === '霸王茶姬官方店' && arrowMerchantPay[0].amount === 42.5
     );
 
+    const promoNoiseOrder = parseNotificationBatch('待收货\n评价可领 ¥5.00\n可返 ¥3.00\n优衣库官方旗舰店\n＞\n确认收货后付款 ¥199.00');
+    assert(
+      '屏蔽评价可领与可返：仅记1笔优衣库 199.00',
+      promoNoiseOrder.length === 1 && promoNoiseOrder[0].merchant === '优衣库官方旗舰店' && promoNoiseOrder[0].amount === 199
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

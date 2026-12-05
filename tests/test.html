@@ -93,6 +93,12 @@
       ocrMulti && ocrMulti.type === 'expense' && ocrMulti.amount === 28 && ocrMulti.merchant === '瑞幸咖啡' && ocrMulti.channel === '微信支付'
     );
 
+    const voiceRecord = parseNotificationText('12月4号在滴滴打车花了45块');
+    assert(
+      '语音口语解析：支持日期与块',
+      voiceRecord && voiceRecord.amount === 45 && voiceRecord.date.endsWith('-12-04') && voiceRecord.category === '交通出行'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

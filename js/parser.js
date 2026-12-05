@@ -295,16 +295,34 @@ export function parseNotificationText(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
 
-  // 提取金额（支持：¥28.00、¥\n28.00、28.00元、-28.00、独立小数行 28.00）
+  // 提取金额（支持：¥28.00、¥\n28.00、28.00元/块、-28.00、独立小数行 28.00）
   const amountMatch =
     raw.match(/(?:¥|￥|RMB|人民币)[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
-    raw.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*元/) ||
+    raw.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:元|块)/) ||
     raw.match(/(?:^|\n|\s)-([0-9]+(?:\.[0-9]{1,2})?)(?:\s|$)/) ||
     raw.match(/(?:^|\n)\s*([0-9]+\.[0-9]{2})\s*(?:\n|$)/);
   if (!amountMatch) return null;
 
   const amount = parseAmount(amountMatch[1]);
   if (amount <= 0) return null;
+
+  // 提取口语日期（支持：今天/昨天/前天/X月X日/X月X号）
+  let dateTimeStr = '';
+  const now = new Date();
+  if (/昨天/.test(raw)) {
+    const d = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 12:00:00`;
+  } else if (/前天/.test(raw)) {
+    const d = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
+    dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 12:00:00`;
+  } else {
+    const mdMatch = raw.match(/(\d{1,2})月(\d{1,2})[日号]/);
+    if (mdMatch) {
+      const m = String(mdMatch[1]).padStart(2, '0');
+      const day = String(mdMatch[2]).padStart(2, '0');
+      dateTimeStr = `${now.getFullYear()}-${m}-${day} 12:00:00`;
+    }
+  }
 
   // 识别是否为退款
   const isRefund = /退款|退回|退货|返还/.test(raw);
@@ -350,6 +368,7 @@ export function parseNotificationText(text) {
     amount,
     merchant,
     note: raw.replace(/\s+/g, ' ').slice(0, 60),
-    channel
+    channel,
+    dateTimeStr
   });
 }

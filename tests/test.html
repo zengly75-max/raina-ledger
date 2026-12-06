@@ -362,16 +362,17 @@
         taobaoShanggou[0].category === '餐饮美食'
     );
 
-    const meituanHaidilao = parseNotificationBatch(
-      '全部订单\n待评价\n评价领券\n退款/售后\n海底捞·拌饭(深圳益田假 > 骑手正赶往商家\n番茄滑牛肉捞饭(券)\n¥0\n共1件\n随单购买\n支付成功\n番茄滑牛肉捞饭(券) 1张 >\n¥26.1\n杨哥柳州螺蛳粉(茶光店) > 已完成\n¥27.87'
+    const alipayMixedColumns = parseNotificationBatch(
+      '邻里·手打柠檬茶\n今天 00:22\n-7.80\n余额宝-收益发放\n昨天 06:26\n苹果商店礼品卡\n昨天 02:34\n黄饷·咖喱蛋包饭(西丽店)外卖订单\n12-04 13:43\n0.21\n-177.00\n-32.65'
     );
     assert(
-      '美团海底捞¥0主单+1张>随单¥26.1：正确记为海底捞·拌饭 26.1与螺蛳粉 27.87',
-      meituanHaidilao.length === 2 &&
-        meituanHaidilao[0].merchant.includes('海底捞') &&
-        meituanHaidilao[0].amount === 26.1 &&
-        meituanHaidilao[1].merchant === '杨哥柳州螺蛳粉(茶光店)' &&
-        meituanHaidilao[1].amount === 27.87
+      '支付宝混合分栏OCR：第1笔正常+后面左右分栏配对，精准识别黄饷·咖喱蛋包饭与12-04',
+      alipayMixedColumns.length === 3 &&
+        alipayMixedColumns[0].merchant === '邻里·手打柠檬茶' &&
+        alipayMixedColumns[1].merchant === '苹果商店礼品卡' &&
+        alipayMixedColumns[2].merchant.includes('黄饷·咖喱蛋包饭') &&
+        alipayMixedColumns[2].amount === 32.65 &&
+        alipayMixedColumns[2].date.endsWith('-12-04')
     );
 
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;

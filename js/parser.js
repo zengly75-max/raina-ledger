@@ -443,9 +443,9 @@ function cleanOcrNoise(text) {
 export function parseNotificationText(text) {
   const rawInput = String(text || '').trim();
   if (!rawInput) return null;
-  // 修复 iOS OCR 把大号数字与小数点拆开、千分位逗号或把 ¥ 误认成 Y 的问题
+  // 修复 iOS OCR 把大号数字与小数点拆开、千分位逗号/空格或把 ¥ 误认成 Y 的问题
   const fixedDecimals = cleanOcrNoise(rawInput)
-    .replace(/(\d),(\d{3})/g, '$1$2')
+    .replace(/(\d)[,\s](\d{3})(?=\s*\.\s*\d{2}|\b)/g, '$1$2')
     .replace(/(\d+)\s*\.\s*(\d{1,2})/g, '$1.$2')
     .replace(/(?:^|\n|\s)[Y￥¥]\s+([0-9])/g, ' ¥$1');
   const raw = normalizeChineseNumbers(fixedDecimals);
@@ -498,7 +498,7 @@ export function parseNotificationText(text) {
   const priceSource = actualPayMatch ? null : (cleanedForPrice.trim() ? cleanedForPrice : raw);
   const fallbackPayNumMatch =
     !actualPayMatch && /(?:付款成功|支付成功)/.test(raw)
-      ? priceSource.match(/(?:^|\n)\s*([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)\s*(?:\n|$)/)
+      ? priceSource.match(/(?:^|\n|\s)([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)(?:\s*(?:查看详情|$|\n))/)
       : null;
   const amountMatch =
     actualPayMatch ||
@@ -789,8 +789,31 @@ export function parseNotificationBatch(text) {
     const pureTimeLineRe = /^(?:今天|昨天|前天|\d{1,2}[月/-]\d{1,2}[日号]?)\s*\d{1,2}:\d{2}(?::\d{2})?$/;
 
     if (consecutiveAmountCount >= 1) {
-      // 左右分栏配对模式：左栏按时间行切分成“商户+时间”块，与右栏金额行按顺序配对
-      const leftLines = lines.slice(0, amountLineIndices[0]);
+      // 找出第一段连续金额的起始索引，支持混合模式（前面正常单笔 + 后面左右分栏连续金额）
+      let firstConsecIdx = 0;
+      for (let k = 1; k < amountLineIndices.length; k += 1) {
+        if (amountLineIndices[k] - amountLineIndices[k - 1] <= 1) {
+          firstConsecIdx = k - 1;
+          break;
+        }
+      }
+
+      const preResults = [];
+      let prevEnd = 0;
+      for (let k = 0; k < firstConsecIdx; k += 1) {
+        const idx = amountLineIndices[k];
+        const sliceStart = Math.max(prevEnd, idx - 6);
+        let sliceEnd = idx + 1;
+        if (lines[sliceEnd] && pureTimeLineRe.test(lines[sliceEnd])) sliceEnd += 1;
+        prevEnd = sliceEnd;
+        if (/-[0-9]+/.test(lines[idx])) {
+          const rec = parseNotificationText(lines.slice(sliceStart, sliceEnd).join('\n'));
+          if (rec) preResults.push(rec);
+        }
+      }
+
+      const leftStart = firstConsecIdx > 0 ? prevEnd : 0;
+      const leftLines = lines.slice(leftStart, amountLineIndices[firstConsecIdx]);
       const leftBlocks = [];
       let blockStart = 0;
       leftLines.forEach((l, i) => {
@@ -800,22 +823,21 @@ export function parseNotificationBatch(text) {
         }
       });
 
-      const rightAmounts = amountLineIndices.map((idx) => lines[idx]);
+      const rightAmounts = amountLineIndices.slice(firstConsecIdx).map((idx) => lines[idx]);
       if (leftBlocks.length >= 2 && leftBlocks.length === rightAmounts.length) {
-        const paired = [];
+        const paired = [...preResults];
         for (let i = 0; i < leftBlocks.length; i += 1) {
-          if (!/-[0-9]+/.test(rightAmounts[i])) continue; // 跳过非负数的收益/理财
+          if (!/-[0-9]+/.test(rightAmounts[i])) continue;
           const rec = parseNotificationText(`${leftBlocks[i]}\n${rightAmounts[i]}`);
           if (rec) paired.push(rec);
         }
         if (paired.length > 0) return paired;
       } else if (leftBlocks.length >= 2) {
-        // 若右栏只有负号支出金额，将非理财左栏块与负号金额配对
         const validLeft = leftBlocks.filter((b) => !/收益发放|投资理财|蚂蚁财富|余额宝/.test(b));
         const negAmounts = rightAmounts.filter((a) => /-[0-9]+/.test(a));
         const pairLen = Math.min(validLeft.length, negAmounts.length);
         if (pairLen >= 1) {
-          const paired = [];
+          const paired = [...preResults];
           for (let i = 0; i < pairLen; i += 1) {
             const rec = parseNotificationText(`${validLeft[i]}\n${negAmounts[i]}`);
             if (rec) paired.push(rec);

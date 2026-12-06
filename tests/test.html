@@ -341,6 +341,16 @@
         alipayPayCard[0].category === '购物消费'
     );
 
+    const alipayBrokenAmount = parseNotificationBatch(
+      '裁剪\n深圳市科兴蕾特恩美容有限...\n19:38\n付款成功\nY 4,136 .00 查看详情 >\n付款方式 花呗'
+    );
+    assert(
+      '支付宝OCR千分位/空格小数/误认Y：准确识别4136.00',
+      alipayBrokenAmount.length === 1 &&
+        alipayBrokenAmount[0].merchant.includes('深圳市科兴蕾特恩美容') &&
+        alipayBrokenAmount[0].amount === 4136
+    );
+
     const taobaoShanggou = parseNotificationBatch(
       '正在召唤骑士\n闪购 LINLEE林里·手打柠檬茶(南山... > 蜂鸟准时达\n共1件\n实付 ¥10.5\n订单号 8088040405723676094\n安心权益\n食无忧\n常见问题\n轻盈水感\n附着皮肤更紧密'
     );

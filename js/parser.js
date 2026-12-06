@@ -443,10 +443,11 @@ function cleanOcrNoise(text) {
 export function parseNotificationText(text) {
   const rawInput = String(text || '').trim();
   if (!rawInput) return null;
-  // 修复 iOS OCR 把大号数字与小数点拆开的问题（如“¥39 .80” -> “¥39.80”）
+  // 修复 iOS OCR 把大号数字与小数点拆开、千分位逗号或把 ¥ 误认成 Y 的问题
   const fixedDecimals = cleanOcrNoise(rawInput)
-    .replace(/([¥￥]\s*[0-9]+)\s*\.\s*([0-9]{1,2})/g, '$1.$2')
-    .replace(/([¥￥])\s+([0-9])/g, '$1$2');
+    .replace(/(\d),(\d{3})/g, '$1$2')
+    .replace(/(\d+)\s*\.\s*(\d{1,2})/g, '$1.$2')
+    .replace(/(?:^|\n|\s)[Y￥¥]\s+([0-9])/g, ' ¥$1');
   const raw = normalizeChineseNumbers(fixedDecimals);
 
   // 1. 屏蔽账单汇总行、交易关闭订单、0元实付订单
@@ -500,7 +501,7 @@ export function parseNotificationText(text) {
     priceSource.match(/(?:¥|￥|RMB|人民币)[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
     priceSource.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:块钱|元|块)/) ||
     priceSource.match(/(?:^|\n|\s)-([0-9]+(?:\.[0-9]{1,2})?)(?:\s|$)/) ||
-    priceSource.match(/(?:^|\n)\s*([0-9]+\.[0-9]{2})\s*(?:\n|$)/);
+    priceSource.match(/(?:^|\n|\s)([0-9]+\.[0-9]{2})(?:\s|$)/);
   if (!amountMatch) return null;
 
   const amount = parseAmount(amountMatch[1]);

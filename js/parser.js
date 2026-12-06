@@ -496,12 +496,17 @@ export function parseNotificationText(text) {
     /(?:确认收货后(?:自动|是)?付款|确认收货后(?:自动|是)?支付|先用后付|月付金额|实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款|应付金额)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
   );
   const priceSource = actualPayMatch ? null : (cleanedForPrice.trim() ? cleanedForPrice : raw);
+  const fallbackPayNumMatch =
+    !actualPayMatch && /(?:付款成功|支付成功)/.test(raw)
+      ? priceSource.match(/(?:^|\n)\s*([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)\s*(?:\n|$)/)
+      : null;
   const amountMatch =
     actualPayMatch ||
     priceSource.match(/(?:¥|￥|RMB|人民币)[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i) ||
     priceSource.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:块钱|元|块)/) ||
     priceSource.match(/(?:^|\n|\s)-([0-9]+(?:\.[0-9]{1,2})?)(?:\s|$)/) ||
-    priceSource.match(/(?:^|\n|\s)([0-9]+\.[0-9]{2})(?:\s|$)/);
+    priceSource.match(/(?:^|\n|\s)([0-9]+\.[0-9]{2})(?:\s|$)/) ||
+    fallbackPayNumMatch;
   if (!amountMatch) return null;
 
   const amount = parseAmount(amountMatch[1]);

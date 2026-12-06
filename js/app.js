@@ -445,8 +445,11 @@ async function handleShortcutUrlParams() {
       return;
     } else {
       window.history.replaceState({}, document.title, window.location.pathname);
+      switchTab('import');
+      const smartInput = document.getElementById('smartTextInput');
+      if (smartInput) smartInput.value = text;
       const preview = text.trim() ? text.trim().slice(0, 80) : '（空内容）';
-      showToast(`⚠️ 未识别到消费金额，收到文本：${preview}`, 6000);
+      showToast(`⚠️ 未识别到消费金额，已将原文填入下方框内方便查看：${preview}`, 7000);
       return;
     }
   }

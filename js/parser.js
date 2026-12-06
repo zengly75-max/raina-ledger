@@ -393,6 +393,9 @@ function scoreMerchantCandidate(line, idx, lines, paymentStatusIdx) {
   if (/^【/.test(clean) || /(?:\d+g|\d+斤|\d+装|礼盒|透明色|试吃装|果皮|胸围|加绒|紧致|水感|花香|质感|满意|优惠|折扣|元券|约降|后配送|可叠加)/.test(clean)) {
     score -= 60;
   }
+  if (/\d/.test(clean) && !/(?:7-11|12306|店|公司|中心|商行|一期|二期)/.test(clean)) {
+    score -= 40;
+  }
   if (/^(?:支付方式|付款方式|店铺优惠|含运费险|确认收货后|实付款|商品总价)/.test(clean)) {
     score -= 100;
   }

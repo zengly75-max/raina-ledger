@@ -1,4 +1,4 @@
-const CACHE_NAME = 'raina-ledger-v1.3.1';
+const CACHE_NAME = 'raina-ledger-v1.3.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -37,17 +37,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1.5秒超时优先拉取最新代码（既保证不卡顿，又确保随时用到最新版）
+  // 5秒超时优先拉取最新代码（适配国内网络加载GitHub Pages，超时或断网再秒开本地缓存）
   event.respondWith(
     Promise.race([
-      fetch(event.request).then((response) => {
+      fetch(event.request, { cache: 'no-cache' }).then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return response;
       }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1500))
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000))
     ]).catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'raina-ledger-v1.2.7';
+const CACHE_NAME = 'raina-ledger-v1.3.0';
 const CORE_ASSETS = [
   './',
   './index.html',

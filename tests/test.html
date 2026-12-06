@@ -316,6 +316,54 @@
       alipayTodayTime && alipayTodayTime.time === '00:22' && alipayTodayTime.merchant === '7-11便利店'
     );
 
+    const douyinCornerTags = parseNotificationBatch(
+      '戴月时尚生活坊 >\n待收货\n胖mm大码上衣\n¥38.80\n确认收货后付款 ¥38.80\n确认收货7天后领130积分 >\n来自汽水音乐\nKATO 官方旗舰店 抖音旗舰 直播 >\n¥79.00\n换货进度 商家已发货，请查看详情 >\n确认收货后付款 ¥58.00\n来自汽水音乐\n草本初色女装旗舰店 抖音旗舰 山直播 >\n¥189.90\n写评价 面料质感如何？确认收货后，评价一下 >\n确认收货后付款 ¥70.89'
+    );
+    assert(
+      '抖音去角标+不按换货进度/写评价切碎：3笔完整准确',
+      douyinCornerTags.length === 3 &&
+        douyinCornerTags[0].merchant === '戴月时尚生活坊' &&
+        douyinCornerTags[1].merchant === 'KATO 官方旗舰店' &&
+        douyinCornerTags[1].amount === 58 &&
+        douyinCornerTags[2].merchant === '草本初色女装旗舰店' &&
+        douyinCornerTags[2].amount === 70.89
+    );
+
+    const alipayPayCard = parseNotificationBatch(
+      '深圳市科兴蕾特恩美容有限...\n19:38\n付款成功\n¥ 4136.00\n查看详情 >\n付款方式 花呗'
+    );
+    assert(
+      '支付宝付款卡片：忽略查看详情>，识别美容公司+19:38+花呗+购物消费',
+      alipayPayCard.length === 1 &&
+        alipayPayCard[0].merchant.includes('深圳市科兴蕾特恩美容') &&
+        alipayPayCard[0].time === '19:38' &&
+        alipayPayCard[0].channel === '花呗' &&
+        alipayPayCard[0].category === '购物消费'
+    );
+
+    const taobaoShanggou = parseNotificationBatch(
+      '正在召唤骑士\n闪购 LINLEE林里·手打柠檬茶(南山... > 蜂鸟准时达\n共1件\n实付 ¥10.5\n订单号 8088040405723676094\n安心权益\n食无忧\n常见问题\n轻盈水感\n附着皮肤更紧密'
+    );
+    assert(
+      '淘宝闪购截断底部广告：识别LINLEE林里·手打柠檬茶，不抓附着皮肤更紧密',
+      taobaoShanggou.length === 1 &&
+        taobaoShanggou[0].merchant.includes('LINLEE林里') &&
+        taobaoShanggou[0].amount === 10.5 &&
+        taobaoShanggou[0].category === '餐饮美食'
+    );
+
+    const meituanHaidilao = parseNotificationBatch(
+      '全部订单\n待评价\n评价领券\n退款/售后\n海底捞·拌饭(深圳益田假 > 骑手正赶往商家\n番茄滑牛肉捞饭(券)\n¥0\n共1件\n随单购买\n支付成功\n番茄滑牛肉捞饭(券) 1张 >\n¥26.1\n杨哥柳州螺蛳粉(茶光店) > 已完成\n¥27.87'
+    );
+    assert(
+      '美团海底捞¥0主单+1张>随单¥26.1：正确记为海底捞·拌饭 26.1与螺蛳粉 27.87',
+      meituanHaidilao.length === 2 &&
+        meituanHaidilao[0].merchant.includes('海底捞') &&
+        meituanHaidilao[0].amount === 26.1 &&
+        meituanHaidilao[1].merchant === '杨哥柳州螺蛳粉(茶光店)' &&
+        meituanHaidilao[1].amount === 27.87
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

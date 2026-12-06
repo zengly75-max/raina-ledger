@@ -334,25 +334,89 @@ function normalizeChineseNumbers(str) {
     });
 }
 
+function truncateDetailBottom(lines) {
+  const cutIdx = lines.findIndex((l) =>
+    /^(?:安心权益|食无忧|号码保护|常见问题|猜你喜欢|为您推荐|更多好物|忘记备注)/.test(l)
+  );
+  return cutIdx > 0 ? lines.slice(0, cutIdx) : lines;
+}
+
+function isActionArrowLine(line) {
+  const left = String(line || '').split(/[>＞›❯》]/)[0].trim();
+  if (!left || left.length < 2) return true;
+  if (/(?:^\d+张|\d+张\s*$)/.test(left)) return true;
+  return /(?:查看详情|查看全部|换货进度|确认收货\d*天|写评价|面料质感|评价一下|收支分析|收支统计|申请售后|联系商家)/.test(
+    left
+  ) || /^(?:全部|更多|去评价|评价|商品详情|订单详情)$/.test(left);
+}
+
+function cleanMerchantTitle(rawTitle) {
+  return String(rawTitle || '')
+    .replace(/^(?:扫二维码付款-给|二维码收付款-给|转账-转给|闪购\s+)/, '')
+    .replace(/(?:抖音旗舰|蜂鸟准时达|准时达|美团专送|骑手正赶往商家|直播|山直播|品牌|自营)+/g, '')
+    .replace(/[（(]音\s*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function scoreMerchantCandidate(line, idx, lines, paymentStatusIdx) {
+  const clean = cleanMerchantTitle(line);
+  if (!clean || clean.length < 2) return -999;
+  if (/^(?:\d+\.?\d*|\d{1,2}:\d{2}(?::\d{2})?)$/.test(clean)) return -999;
+  if (/^[¥￥\-+0-9.,元块钱%\s:：/年月日号>＞›❯》xX*]+$/.test(clean)) return -999;
+  if (/^\d+张/.test(clean)) return -999;
+  if (!/[\u4e00-\u9fa5a-zA-Z]{2,}/.test(clean)) return -999;
+
+  if (
+    /^(?:支付成功|付款成功|完成|交易完成|交易关闭|已完成|已收货|待收货|待发货|待评价|待付款|已付款|商家已发货|等待确认收货|等等确认收货|随单购买|价格明细|订单信息|订单号|备注|联系不上时|放门口|接受预订|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|生活服务|其他|查看详情|查看全部|换货进度|申请售后|换货详情|查看物流|确认收货|再来一单|再买一单|删除订单|小问卷|评价|去评价)$/.test(
+      clean
+    )
+  ) {
+    return -999;
+  }
+
+  let score = 0;
+  if (idx <= 1) score += 30;
+  if (paymentStatusIdx > 0 && idx < paymentStatusIdx) score += 45;
+  if (/[>＞›❯》]/.test(line) && !isActionArrowLine(line)) score += 35;
+  if (/[（(][^）)]{2,10}[）)]/.test(clean) || /\.\.\.$/.test(clean)) score += 25;
+  if (
+    /(?:店|旗舰店|专营店|生活坊|工作室|有限公司|中心|商行|超市|便利店|银行|餐厅|饭店|拌饭|螺蛳粉|柠檬茶|咖啡|拉面|冷吃|女装|美容|美宜佳|物业)/.test(
+      clean
+    )
+  ) {
+    score += 30;
+  }
+  if (/[\u4e00-\u9fa5]{2,}/.test(clean) && clean.length >= 2 && clean.length <= 20) score += 15;
+
+  if (/^【/.test(clean) || /(?:\d+g|\d+斤|\d+装|礼盒|透明色|试吃装|果皮|胸围|加绒|紧致|水感|花香|质感|满意|优惠|折扣|元券|约降|后配送|可叠加)/.test(clean)) {
+    score -= 60;
+  }
+  if (/^(?:支付方式|付款方式|店铺优惠|含运费险|确认收货后|实付款|商品总价)/.test(clean)) {
+    score -= 100;
+  }
+  return score;
+}
+
 /**
  * 预处理截屏 OCR 中的顶部导航、月度汇总行与优惠券干扰文案
  */
 function cleanOcrNoise(text) {
-  return String(text || '')
+  const rawLines = String(text || '')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((line) => {
       if (!line) return false;
-      // 跳过同时出现“支出”和“收入”的月度汇总行（如“支出¥3847.50 收入¥0.00”）
       if (/支出\s*[¥￥]?\s*[0-9.,]+/.test(line) && /收入\s*[¥￥]?\s*[0-9.,]+/.test(line)) {
         return false;
       }
-      // 跳过汇总统计、导航 Tab 栏、状态栏、账单分类小字、扣款方式说明、快捷指令横幅、美团/抖音头像与促销词
       if (
-        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|账早|抖音商城|来自抖音极速版|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|自动扣款|免密支付|先用后付|等待确认收货|等等确认收货|确认收货|付款成功，份额确认中|份额确认中|餐饮美食|餐饮|美食|投资理财|理财|文化休闲|休闲|交通出行|交通|日用百货|百货|服饰美容|生活服务|生活|购物|医疗|其他|闪购|轻点背面|快捷指令|Raina自动记账|5G|4G|LTE|Wi-Fi|COCO\s*Club|COCO|Club)[>›＞\s]*$/i.test(
+        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|账早|抖音商城|来自抖音极速版|来自汽水音乐|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|自动扣款|免密支付|先用后付|等待确认收货|等等确认收货|确认收货|付款成功，份额确认中|份额确认中|餐饮美食|餐饮|美食|投资理财|理财|文化休闲|休闲|交通出行|交通|日用百货|百货|服饰美容|生活服务|生活|购物|医疗|其他|闪购|轻点背面|快捷指令|Raina自动记账|正在召唤骑士|裁剪|5G|4G|LTE|Wi-Fi|COCO\s*Club|COCO|Club)[>›＞\s]*$/i.test(
           line
         ) ||
-        /收支分析|收支统计|自动扣款|免密支付|轻点背面|等待确认收货|等等确认收货|份额确认中/.test(line)
+        /^(?:收支分析|收支统计|自动扣款|免密支付|轻点背面|等待确认收货|等等确认收货|份额确认中|正在召唤骑士)/.test(
+          line
+        )
       ) {
         return false;
       }
@@ -361,13 +425,14 @@ function cleanOcrNoise(text) {
     .map((line) =>
       line
         .replace(
-          /(?:已领\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|返\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|评价领\s*[¥￥]?\s*\d*(?:\.\d+)?\s*(?:元券?|元)?|评价得\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|收藏领\s*[¥￥]?\s*\d*(?:\.\d+)?\s*(?:元券?|元)?|约降\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|降价\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|已省\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|立省\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|补贴\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|评价可帮助\d*人?选购?|评价可领|写评价|穿着感受还?满意吗|使用感受|还满意吗|满意吗|可叠加使用|商品好不好[，,]?\s*评价一下|\d{1,2}:\d{2}\s*后配送|后配送|接受预订|准时达|免配送费|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/g,
+          /(?:已领\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|返\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|评价领\s*[¥￥]?\s*\d*(?:\.\d+)?\s*(?:元券?|元)?|评价得\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元券?|元)?|收藏领\s*[¥￥]?\s*\d*(?:\.\d+)?\s*(?:元券?|元)?|约降\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|降价\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|已省\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|立省\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|补贴\s*[¥￥]?\s*\d+(?:\.\d+)?\s*(?:元)?|近期较低折扣|评价可帮助\d*人?选购?|评价可领|写评价|穿着感受还?满意吗|使用感受|还满意吗|满意吗|可叠加使用|商品好不好[，,]?\s*评价一下|\d{1,2}:\d{2}\s*后配送|后配送|接受预订|准时达|蜂鸟准时达|免配送费|骑手正赶往商家|预计送达[：:\s\d:-]*|\d+\s*减\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*折起|共\s*\d+\s*件)/g,
           ' '
         )
         .trim()
     )
-    .filter((line) => line.length > 0)
-    .join('\n');
+    .filter((line) => line.length > 0);
+
+  return truncateDetailBottom(rawLines).join('\n');
 }
 
 export function parseNotificationText(text) {
@@ -414,11 +479,13 @@ export function parseNotificationText(text) {
     !/消费|支付成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
-  // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，剔除原价/可领/可返等促销金额
-  const cleanedForPrice = raw.replace(
-    /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省|约降|降价|已省|立省|补贴)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
-    ''
-  );
+  // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，跳过¥0主单提取随单购买正数金额
+  const cleanedForPrice = raw
+    .replace(
+      /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省|约降|降价|已省|立省|补贴)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
+      ''
+    )
+    .replace(/[¥￥]\s*0(?:\.00)?(?=\s|$)/g, '');
   const actualPayMatch = raw.match(
     /(?:确认收货后(?:自动|是)?付款|确认收货后(?:自动|是)?支付|先用后付|月付金额|实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款|应付金额)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
   );
@@ -477,6 +544,13 @@ export function parseNotificationText(text) {
     const m = String(mdOnlyMatch[1]).padStart(2, '0');
     const d = String(mdOnlyMatch[2]).padStart(2, '0');
     dateTimeStr = `${now.getFullYear()}-${m}-${d} 12:00:00`;
+  } else {
+    // 若单笔付款卡片有单独的 HH:mm 行（如支付宝“19:38”），使用今天的该时间
+    const standaloneHm = raw.match(/(?:^|\n)\s*(\d{1,2}):(\d{2})\s*(?:\n|$)/);
+    if (standaloneHm) {
+      const t = `${standaloneHm[1].padStart(2, '0')}:${standaloneHm[2]}:00`;
+      dateTimeStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${t}`;
+    }
   }
 
   // 识别支付渠道（支持花呗、美团月付、抖音月付等）
@@ -514,58 +588,59 @@ export function parseNotificationText(text) {
     ) &&
     /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l);
 
-  // 优先查找订单详情页中“> / ＞ / › / ❯”符号左边的文字，或带“已完成/已收货/交易完成”左边的商户名
+  // 使用正向结构锚点 + 商户特征打分模型提取商户名
   if (!merchant && lines.length > 1) {
+    const paymentStatusIdx = lines.findIndex((l) => /^(?:付款成功|支付成功)$/.test(l));
+
+    // 1. 优先从有效“>”头行提取左侧商户（排除“查看详情>”“换货进度>”“1张>”等按钮）
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
       if (/^[>＞›❯》]+$/.test(line) && i > 0) {
-        for (let back = 1; back <= 3 && i - back >= 0; back += 1) {
-          const prev = lines[i - back].replace(/[>＞›❯》\s]+$/g, '').trim();
-          if (isValidMerchantLine(prev)) {
-            merchant = prev;
+        for (let back = 1; back <= 2 && i - back >= 0; back += 1) {
+          const cand = cleanMerchantTitle(lines[i - back]);
+          if (scoreMerchantCandidate(cand, i - back, lines, paymentStatusIdx) >= 15) {
+            merchant = cand;
             break;
           }
         }
         if (merchant) break;
-      } else if (/[>＞›❯》]/.test(line)) {
-        const leftPart = line
-          .split(/[>＞›❯》]/)[0]
-          .replace(/(?:直播|旗舰|品牌|自营)\s*$/g, '')
-          .trim();
-        if (isValidMerchantLine(leftPart)) {
+      } else if (/[>＞›❯》]/.test(line) && !isActionArrowLine(line)) {
+        const leftPart = cleanMerchantTitle(line.split(/[>＞›❯》]/)[0]);
+        if (scoreMerchantCandidate(leftPart, i, lines, paymentStatusIdx) >= 15) {
           merchant = leftPart;
           break;
         }
       } else if (/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(line)) {
-        const leftPart = line.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, '').trim();
-        if (isValidMerchantLine(leftPart)) {
+        const leftPart = cleanMerchantTitle(line.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''));
+        if (scoreMerchantCandidate(leftPart, i, lines, paymentStatusIdx) >= 15) {
           merchant = leftPart;
           break;
         }
       }
     }
+
+    // 2. 若无有效“>”头行，使用正向打分模型从所有行（或“付款成功”上方）选出最高分商户
+    if (!merchant) {
+      let bestScore = -100;
+      let bestLine = '';
+      lines.forEach((l, idx) => {
+        const s = scoreMerchantCandidate(l, idx, lines, paymentStatusIdx);
+        if (s > bestScore) {
+          bestScore = s;
+          bestLine = cleanMerchantTitle(l);
+        }
+      });
+      if (bestScore > 0) {
+        merchant = bestLine;
+      }
+    }
   }
 
-  if (!merchant && lines.length > 1) {
-    // 订单卡片（含实付款/确认收货后付款/交易完成等）：商户名永远在顶部，从上往下找；
-    // 账单列表（微信/支付宝）：从下往上跳过头像缩写找紧邻时间行的真实中文商户名
-    const isOrderCard = /(?:实付款|确认收货后付款|交易完成|已完成|订单详情|申请售后)/.test(raw);
-    const searchOrder = isOrderCard ? lines : [...lines].reverse();
-    const chineseCandidate = searchOrder.find(
-      (l) => l.length >= 2 && isValidMerchantLine(l) && /[\u4e00-\u9fa5]{2,}/.test(l) && !/^【/.test(l)
-    );
-    const anyCandidate = searchOrder.find((l) => l.length >= 2 && isValidMerchantLine(l) && !/^【/.test(l));
-    merchant = chineseCandidate || anyCandidate || '';
-  }
-
-  // 清洗微信账单常见前缀与抖音后缀，箭头左边商户名保留精简前12字关键字
+  // 清洗箭头左边商户名关键字长度
   if (merchant) {
-    merchant = merchant
-      .replace(/^(?:扫二维码付款-给|二维码收付款-给|转账-转给)/, '')
-      .replace(/\s*(?:直播|h\.\s*直播)\s*$/, '')
-      .trim();
-    if (/[>＞›❯》]/.test(raw) && merchant.length > 12) {
-      merchant = merchant.slice(0, 12);
+    merchant = cleanMerchantTitle(merchant);
+    if (/[>＞›❯》]/.test(raw) && merchant.length > 14) {
+      merchant = merchant.slice(0, 14);
     }
   }
 
@@ -632,17 +707,14 @@ export function parseNotificationBatch(text) {
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
-  // 2A. 识别美团/抖音多笔订单卡片列表（支持带“>”的头行，或即使OCR漏掉浅色“>”但带有“已完成/交易完成”或下一行是“接受预订”的头行）
+  // 2A. 识别美团/抖音多笔订单卡片列表（严格排除“换货进度> / 1张> / 查看详情> / 写评价>”等中部按钮条）
   const orderHeaderIndices = [];
   lines.forEach((l, idx) => {
     const nextLine = lines[idx + 1] || '';
-    const hasArrowHead =
-      /[>＞›❯》]/.test(l) &&
-      !/(?:收支统计|收支分析)/.test(l) &&
-      /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l.split(/[>＞›❯》]/)[0]);
+    const hasArrowHead = /[>＞›❯》]/.test(l) && !isActionArrowLine(l) && /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(cleanMerchantTitle(l.split(/[>＞›❯》]/)[0]));
     const hasStatusHead =
       /\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(l) &&
-      /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(l.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''));
+      scoreMerchantCandidate(l.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''), 0, lines, -1) > 0;
     const nextIsOrderSub = /^(?:接受预订|交易完成|交易关闭|已完成)/.test(nextLine) && !/[¥￥\d]/.test(l);
     if (hasArrowHead || hasStatusHead || nextIsOrderSub) {
       orderHeaderIndices.push(idx);

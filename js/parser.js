@@ -368,10 +368,10 @@ function scoreMerchantCandidate(line, idx, lines, paymentStatusIdx) {
   if (!/[\u4e00-\u9fa5a-zA-Z]{2,}/.test(clean)) return -999;
 
   if (
-    /^(?:支付成功|付款成功|完成|交易完成|交易关闭|已完成|已收货|待收货|待发货|待评价|待付款|已付款|商家已发货|等待确认收货|等等确认收货|随单购买|价格明细|订单信息|订单号|备注|联系不上时|放门口|接受预订|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|生活服务|其他|查看详情|查看全部|换货进度|申请售后|换货详情|查看物流|确认收货|再来一单|再买一单|删除订单|小问卷|评价|去评价)$/.test(
+    /^(?:支付成功|付款成功|退款通知|完成|交易完成|交易关闭|已完成|已收货|待收货|待发货|待评价|待付款|已付款|商家已发货|等待确认收货|等等确认收货|随单购买|价格明细|订单信息|订单号|备注|联系不上时|放门口|接受预订|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|生活服务|其他|查看详情|查看全部|换货进度|申请售后|换货详情|查看物流|确认收货|再来一单|再买一单|删除订单|小问卷|评价|去评价|联系收款方|支付奖励|服务推荐|去看看)$/.test(
       clean
     ) ||
-    /来自汽水音乐|来自抖音/.test(clean)
+    /来自汽水音乐|来自抖音|领\d+积分|查看此银行卡余额/.test(clean)
   ) {
     return -999;
   }
@@ -415,13 +415,13 @@ function cleanOcrNoise(text) {
         return false;
       }
       if (
-        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|账早|抖音商城|来自抖音极速版|来自汽水音乐|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|自动扣款|免密支付|先用后付|等待确认收货|等等确认收货|确认收货|付款成功，份额确认中|份额确认中|餐饮美食|餐饮|美食|投资理财|理财|文化休闲|休闲|交通出行|交通|日用百货|百货|服饰美容|生活服务|生活|购物|医疗|其他|闪购|轻点背面|快捷指令|Raina自动记账|正在召唤骑士|裁剪|5G|4G|LTE|Wi-Fi|COCO\s*Club|COCO|Club)[>›＞\s]*$/i.test(
+        /^(?:全部|全部订单|支出|转账|退款|订单|筛选|搜索|搜索交易记录|筛选交易|查找交易|收支统计|收支分析|待支付|待发货|待收货\/使用|待评价|评价领券|退款\/售后|售后|账单|账早|抖音商城|来自抖音极速版|来自汽水音乐|首页|神券|我的|小问卷|评价|去评价|再来一单|再买一单|删除订单|申请售后|更多|自动扣款|免密支付|先用后付|等待确认收货|等等确认收货|确认收货|付款成功，份额确认中|份额确认中|餐饮美食|餐饮|美食|投资理财|理财|文化休闲|休闲|交通出行|交通|日用百货|百货|服饰美容|生活服务|生活|购物|医疗|其他|闪购|轻点背面|快捷指令|Raina自动记账|正在召唤骑士|裁剪|服务消息|支付消息|联系收款方|去看看|5G|4G|LTE|Wi-Fi|COCO\s*Club|COCO|Club)[>›＞\s]*$/i.test(
           line
         ) ||
-        /^(?:收支分析|收支统计|自动扣款|免密支付|轻点背面|等待确认收货|等等确认收货|份额确认中|正在召唤骑士)/.test(
+        /^(?:收支分析|收支统计|自动扣款|免密支付|轻点背面|等待确认收货|等等确认收货|份额确认中|正在召唤骑士|服务推荐|支付奖励)/.test(
           line
         ) ||
-        /来自汽水音乐|来自抖音极速版|来自抖音/.test(line)
+        /来自汽水音乐|来自抖音极速版|来自抖音|领\d+积分.*整箱/.test(line)
       ) {
         return false;
       }
@@ -556,6 +556,16 @@ export function parseNotificationText(text) {
     const m = String(mdOnlyMatch[1]).padStart(2, '0');
     const d = String(mdOnlyMatch[2]).padStart(2, '0');
     dateTimeStr = `${now.getFullYear()}-${m}-${d} 12:00:00`;
+  } else if (/星期([一二三四五六日天])/.test(raw)) {
+    const wkMap = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+    const wkMatch = raw.match(/星期([一二三四五六日天])\s*(\d{1,2}):(\d{2})/);
+    if (wkMatch) {
+      const targetDay = wkMap[wkMatch[1]];
+      const diffDays = (now.getDay() - targetDay + 7) % 7 || 7;
+      const d = new Date(now.getTime() - diffDays * 86400000);
+      const t = `${wkMatch[2].padStart(2, '0')}:${wkMatch[3]}:00`;
+      dateTimeStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${t}`;
+    }
   } else {
     // 若单笔付款卡片有单独的 HH:mm 行（如支付宝“19:38”），使用今天的该时间
     const standaloneHm = raw.match(/(?:^|\n)\s*(\d{1,2}):(\d{2})\s*(?:\n|$)/);
@@ -602,7 +612,7 @@ export function parseNotificationText(text) {
 
   // 使用正向结构锚点 + 商户特征打分模型提取商户名
   if (!merchant && lines.length > 1) {
-    const paymentStatusIdx = lines.findIndex((l) => /^(?:付款成功|支付成功)$/.test(l));
+    const paymentStatusIdx = lines.findIndex((l) => /^(?:付款成功|支付成功|退款通知)$/.test(l));
 
     // 1. 优先从有效“>”头行提取左侧商户（排除“查看详情>”“换货进度>”“1张>”等按钮）
     for (let i = 0; i < lines.length; i += 1) {
@@ -763,6 +773,46 @@ export function parseNotificationBatch(text) {
       if (rec) payBlocks.push(rec);
     }
     if (payBlocks.length > 0) return payBlocks;
+  }
+
+  // 2C. 识别微信「支付消息」多卡片截图（每张卡片有“星期X HH:mm”或“付款成功/退款通知”）
+  const payMsgCardStarts = [];
+  lines.forEach((l, idx) => {
+    if (/^星期[一二三四五六日天]\s*\d{1,2}:\d{2}$/.test(l) && idx > 0) {
+      payMsgCardStarts.push(idx - 1);
+    }
+  });
+  if (payMsgCardStarts.length >= 2) {
+    const msgCards = [];
+    for (let i = 0; i < payMsgCardStarts.length; i += 1) {
+      const start = payMsgCardStarts[i];
+      const end = i + 1 < payMsgCardStarts.length ? payMsgCardStarts[i + 1] : lines.length;
+      msgCards.push(lines.slice(start, end).join('\n'));
+    }
+    // 如果每张卡片内部自带金额，直接逐卡解析；若大号金额被OCR全部堆在最后，则逐卡与金额列配对
+    const directCards = msgCards.map((c) => parseNotificationText(c)).filter(Boolean);
+    if (directCards.length >= payMsgCardStarts.length) {
+      return directCards;
+    }
+    // 金额列堆叠兜底：按卡片顺序配对非重复的大号金额行
+    const allAmts = [];
+    lines.forEach((l) => {
+      if (/^[¥￥]\s*[0-9]+(?:\.[0-9]{1,2})?$/.test(l) || /^[0-9]+\.[0-9]{2}$/.test(l)) {
+        allAmts.push(l);
+      }
+    });
+    if (allAmts.length >= msgCards.length) {
+      const pairedCards = [];
+      for (let i = 0; i < msgCards.length; i += 1) {
+        const cleanCard = msgCards[i]
+          .split('\n')
+          .filter((cl) => !/^[¥￥]\s*[0-9.]+$/.test(cl))
+          .join('\n');
+        const rec = parseNotificationText(`${cleanCard}\n${allAmts[i]}`);
+        if (rec) pairedCards.push(rec);
+      }
+      if (pairedCards.length > 0) return pairedCards;
+    }
   }
 
   // 2B. 若是微信/支付宝账单列表截图（如：商户名 \n 时间 \n -28.00），按金额行切块并过滤无负号收益

@@ -383,6 +383,22 @@
         alipayMixedColumns[2].date.endsWith('-12-04')
     );
 
+    const wechatPayMsgCards = parseNotificationBatch(
+      '服务消息\n支付消息\n兰姐的手机店\n星期一 18:13\n付款成功\n查看详情 >\n付款方式 建设银行储蓄卡(1516)\n联系收款方\n武汉市青山区陆壹守鲜汤面馆\n星期一 17:02\n付款成功\n查看详情 >\n付款方式 建设银行储蓄卡(1516)\n唯品会\n星期一 16:34\n退款通知\n查看详情 >\n¥ 15.00\n¥ 27.60\n¥ 50.15'
+    );
+    assert(
+      '微信支付消息多卡片(含金额堆叠+退款通知)：兰姐15支出、汤面馆27.6支出、唯品会50.15退款',
+      wechatPayMsgCards.length === 3 &&
+        wechatPayMsgCards[0].merchant === '兰姐的手机店' &&
+        wechatPayMsgCards[0].type === 'expense' &&
+        wechatPayMsgCards[0].amount === 15 &&
+        wechatPayMsgCards[1].merchant === '武汉市青山区陆壹守鲜汤面馆' &&
+        wechatPayMsgCards[1].amount === 27.6 &&
+        wechatPayMsgCards[2].merchant === '唯品会' &&
+        wechatPayMsgCards[2].type === 'refund' &&
+        wechatPayMsgCards[2].amount === 50.15
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

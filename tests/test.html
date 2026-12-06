@@ -369,6 +369,8 @@
       '美团无箭头优先抓分店括号店铺名：MF 孖肥柠檬茶(中粮店) 而非鸭屎香柠檬茶',
       meituanMfTea.length === 1 && meituanMfTea[0].merchant.includes('中粮店') && meituanMfTea[0].amount === 30.1
     );
+
+    const alipayMixedColumns = parseNotificationBatch(
       '邻里·手打柠檬茶\n今天 00:22\n-7.80\n余额宝-收益发放\n昨天 06:26\n苹果商店礼品卡\n昨天 02:34\n黄饷·咖喱蛋包饭(西丽店)外卖订单\n12-04 13:43\n0.21\n-177.00\n-32.65'
     );
     assert(

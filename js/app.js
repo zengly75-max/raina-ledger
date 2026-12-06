@@ -46,10 +46,53 @@ function showToast(msg, duration = 3600) {
   }, duration);
 }
 
+async function updateBackupStatus() {
+  const lastBackupAt = await getSetting('lastBackupAt', 0);
+  const labelEl = document.getElementById('lastBackupLabel');
+  const bannerEl = document.getElementById('backupReminderBanner');
+  if (labelEl) {
+    if (lastBackupAt > 0) {
+      const d = new Date(lastBackupAt);
+      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      labelEl.textContent = `上次备份：${dateStr}`;
+    } else {
+      labelEl.textContent = '上次备份：尚未备份';
+    }
+  }
+  if (bannerEl) {
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    const needReminder =
+      state.records.length > 0 &&
+      ((lastBackupAt > 0 && Date.now() - lastBackupAt >= thirtyDaysMs) ||
+        (lastBackupAt === 0 && state.records.length >= 10));
+    bannerEl.classList.toggle('hidden', !needReminder);
+  }
+}
+
+async function exportBackupJson() {
+  const records = await getAllRecords();
+  const payload = {
+    app: 'Raina记账本',
+    exportedAt: new Date().toISOString(),
+    records
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Raina记账本_本地备份_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  await setSetting('lastBackupAt', Date.now());
+  await updateBackupStatus();
+  showToast('💾 本地 JSON 备份已生成，可存入手机「文件」');
+}
+
 async function refreshData() {
   state.records = await getAllRecords();
   state.analysis = analyzeRefunds(state.records);
   renderAll();
+  await updateBackupStatus();
 }
 
 function renderAll() {
@@ -655,22 +698,8 @@ function bindEvents() {
   });
 
   // 导出 JSON 备份
-  document.getElementById('exportJsonBtn').addEventListener('click', async () => {
-    const records = await getAllRecords();
-    const payload = {
-      app: 'Raina记账本',
-      exportedAt: new Date().toISOString(),
-      records
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Raina记账本_本地备份_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('💾 本地 JSON 备份已生成');
-  });
+  document.getElementById('exportJsonBtn').addEventListener('click', exportBackupJson);
+  document.getElementById('quickBackupBtn').addEventListener('click', exportBackupJson);
 
   // 恢复 JSON 备份
   document.getElementById('importJsonInput').addEventListener('change', async (e) => {

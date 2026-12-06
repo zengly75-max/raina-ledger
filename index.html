@@ -20,7 +20,7 @@
     <!-- 顶部栏 -->
     <header class="top-bar">
       <div class="brand">
-        <span class="brand-badge">🔒 纯离线 v1.3.7</span>
+        <span class="brand-badge">🔒 纯离线 v1.3.8</span>
         <h1>Raina记账本</h1>
       </div>
       <button id="privacyToggleBtn" class="icon-btn" title="切换隐私遮罩" aria-label="切换隐私遮罩">
@@ -30,6 +30,11 @@
 
     <!-- 快捷指令/导入状态提示条 -->
     <div id="toastBanner" class="toast-banner hidden" role="status"></div>
+    <!-- 每月备份提醒横幅 -->
+    <div id="backupReminderBanner" class="backup-banner hidden">
+      <span>💾 距离上次备份已超过 30 天，建议顺手存一份到本地「文件」</span>
+      <button id="quickBackupBtn" class="backup-banner-btn">立即备份</button>
+    </div>
 
     <!-- 主内容区域 -->
     <main class="main-content">
@@ -207,7 +212,7 @@
 
         <div class="card">
           <h2>💾 本地备份与数据管理</h2>
-          <p class="card-desc">更换手机前可导出本地 JSON 文件自行保存。</p>
+          <p class="card-desc">更换手机或清理系统前可导出本地 JSON 文件自行保存。<br/><span id="lastBackupLabel" style="color:var(--primary);font-weight:600;">上次备份：尚未备份</span></p>
           <div class="action-grid">
             <button id="exportJsonBtn" class="btn-secondary">导出本地备份 (JSON)</button>
             <label class="btn-outline file-btn" for="importJsonInput">

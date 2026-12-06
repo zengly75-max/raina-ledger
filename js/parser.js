@@ -485,12 +485,13 @@ export function parseNotificationText(text) {
     !/消费|支付成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
-  // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，跳过¥0主单提取随单购买正数金额
+  // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，跳过¥0主单与银行卡尾号(1516)
   const cleanedForPrice = raw
     .replace(
-      /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省|约降|降价|已省|立省|补贴)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
+      /(?:商品总价|原价|划线价|立减|优惠|折扣|运费|包装费|评价可领|评价领券|可领|可返|返现|最多可省|约降|降价|已省|立省|补贴|尾号|储蓄卡|信用卡)[^\n\r]*[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?\s*(?:元|块)?/gi,
       ''
     )
+    .replace(/[（(]\d{4}[）)]/g, '')
     .replace(/[¥￥]\s*0(?:\.00)?(?=\s|$)/g, '');
   const actualPayMatch = raw.match(
     /(?:确认收货后(?:自动|是)?付款|确认收货后(?:自动|是)?支付|先用后付|月付金额|实付款|实际支付|实付金额|实付|合计支付|总计支付|需付款|应付金额)[\s:：\r\n]*(?:¥|￥|RMB|人民币)?[\s\r\n]*([0-9]+(?:\.[0-9]{1,2})?)/i
@@ -498,7 +499,7 @@ export function parseNotificationText(text) {
   const priceSource = actualPayMatch ? null : (cleanedForPrice.trim() ? cleanedForPrice : raw);
   const fallbackPayNumMatch =
     !actualPayMatch && /(?:付款成功|支付成功)/.test(raw)
-      ? priceSource.match(/(?:付款成功|支付成功)[\s\S]{0,40}?([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)/) ||
+      ? priceSource.match(/(?:付款成功|支付成功)\s*\n\s*([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)\s*(?:\n|$)/) ||
         priceSource.match(/([1-9][0-9]{0,5}\.[0-9]{2})/)
       : null;
   const amountMatch =

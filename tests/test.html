@@ -396,7 +396,8 @@
         wechatPayMsgCards[1].amount === 27.6 &&
         wechatPayMsgCards[2].merchant === '唯品会' &&
         wechatPayMsgCards[2].type === 'refund' &&
-        wechatPayMsgCards[2].amount === 50.15
+        wechatPayMsgCards[2].amount === 50.15,
+      JSON.stringify(wechatPayMsgCards)
     );
 
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;

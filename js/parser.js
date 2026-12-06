@@ -380,7 +380,7 @@ function scoreMerchantCandidate(line, idx, lines, paymentStatusIdx) {
   if (idx <= 1) score += 30;
   if (paymentStatusIdx > 0 && idx < paymentStatusIdx) score += 45;
   if (/[>＞›❯》]/.test(line) && !isActionArrowLine(line)) score += 35;
-  if (/[（(][^）)]{2,10}[）)]/.test(clean) || /\.\.\.$/.test(clean)) score += 25;
+  if (/[（(][^）)]{2,12}[）)]/.test(clean) || /\.\.\.$/.test(clean)) score += 55;
   if (
     /(?:店|旗舰店|专营店|生活坊|工作室|有限公司|中心|商行|超市|便利店|银行|餐厅|饭店|拌饭|螺蛳粉|柠檬茶|咖啡|拉面|冷吃|女装|美容|美宜佳|物业)/.test(
       clean
@@ -498,7 +498,8 @@ export function parseNotificationText(text) {
   const priceSource = actualPayMatch ? null : (cleanedForPrice.trim() ? cleanedForPrice : raw);
   const fallbackPayNumMatch =
     !actualPayMatch && /(?:付款成功|支付成功)/.test(raw)
-      ? priceSource.match(/(?:^|\n|\s)([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)(?:\s*(?:查看详情|$|\n))/)
+      ? priceSource.match(/(?:付款成功|支付成功)[\s\S]{0,40}?([1-9][0-9]{0,5}(?:\.[0-9]{1,2})?)/) ||
+        priceSource.match(/([1-9][0-9]{0,5}\.[0-9]{2})/)
       : null;
   const amountMatch =
     actualPayMatch ||
@@ -726,8 +727,9 @@ export function parseNotificationBatch(text) {
     const hasStatusHead =
       /\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(l) &&
       scoreMerchantCandidate(l.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''), 0, lines, -1) > 0;
+    const hasBranchHead = /[（(][^）)]{2,8}店[）)]/.test(l) && !/[¥￥]/.test(l);
     const nextIsOrderSub = /^(?:接受预订|交易完成|交易关闭|已完成)/.test(nextLine) && !/[¥￥\d]/.test(l);
-    if (hasArrowHead || hasStatusHead || nextIsOrderSub) {
+    if (hasArrowHead || hasStatusHead || hasBranchHead || nextIsOrderSub) {
       orderHeaderIndices.push(idx);
     }
   });

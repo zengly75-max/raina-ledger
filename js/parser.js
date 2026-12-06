@@ -447,7 +447,7 @@ export function parseNotificationText(text) {
   const fixedDecimals = cleanOcrNoise(rawInput)
     .replace(/(\d)[,\s](\d{3})(?=\s*\.\s*\d{2}|\b)/g, '$1$2')
     .replace(/(\d+)\s*\.\s*(\d{1,2})/g, '$1.$2')
-    .replace(/(?:^|\n|\s)[Y￥¥]\s+([0-9])/g, ' ¥$1');
+    .replace(/(^|\n|\s)[Y￥¥]\s+([0-9])/g, '$1¥$2');
   const raw = normalizeChineseNumbers(fixedDecimals);
 
   // 1. 屏蔽账单汇总行、交易关闭订单、0元实付订单

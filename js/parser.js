@@ -474,15 +474,15 @@ export function parseNotificationText(text) {
       )
     : /退款|退回|退货|返还|退了|退钱|已退/.test(rawWithoutRefundButtons);
 
-  // 3. 过滤收入、收益发放、投资理财、蚂蚁财富、余额宝及明确带“+”号的正数非退款记录
-  const bodyWithoutBrand = raw.replace(/微信支付|支付宝|花呗|美团月付|抖音月付/g, '');
+  // 3. 过滤收入、收益发放、投资理财、蚂蚁财富、余额宝及明确带“+”号的正数非退款记录（排除“联系收款方”干扰）
+  const bodyWithoutBrand = raw.replace(/微信支付|支付宝|花呗|美团月付|抖音月付|联系收款方|收款方/g, '');
   const isPureIncome =
     !isRefund &&
-    (/收到转账|工资|入账|收款|转入|收到.*红包|收益发放|投资理财|蚂蚁财富|余额宝|零钱通收益|收益|收入|利息|分红|返现|份额确认中/.test(
+    (/收到转账|工资|入账|收款成功|向你收款|转入|收到.*红包|收益发放|投资理财|蚂蚁财富|余额宝|零钱通收益|收益|收入|利息|分红|返现|份额确认中/.test(
       bodyWithoutBrand
     ) ||
       /(?:^|\n|\s)\+[¥￥]?\s*[0-9]+(?:\.[0-9]{1,2})?/.test(raw)) &&
-    !/消费|支付成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
+    !/消费|付款成功|支付成功|花了|买了|付了|实付/.test(bodyWithoutBrand);
   if (isPureIncome) return null;
 
   // 4. 提取金额：优先匹配“确认收货后付款 / 实付款 / 实际支付 / 实付 / 合计支付”，跳过¥0主单与银行卡尾号(1516)

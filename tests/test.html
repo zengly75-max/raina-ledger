@@ -399,6 +399,18 @@
         wechatPayMsgCards[2].amount === 50.15
     );
 
+    const pddRealDetail = parseNotificationBatch(
+      '打包中 承诺后天送达\n植护百货日用旗舰店 品牌认证 旗舰店 >\n植护 400张加量原生纸浆家用抽纸\n¥37.89\n7天价保> 承诺达·超时赔付> 未发货秒退>\n7天无理由退货> 退货包运费保障中>\n分享商品 联系商家 申请退款\n补贴后共优惠¥9.47\n实付: ¥ 28.42 (免运费)\n订单编号: 261207-266170549790481\n商品快照: 发生交易争议时，可作为判断依据>\n拼单即将同步到拼小圈\n德佑湿厕纸 券后¥24.24'
+    );
+    assert(
+      '拼多多订单详情：精准识别植护百货日用旗舰店、28.42支出、居家日用，不抓申请退款与底部推荐',
+      pddRealDetail.length === 1 &&
+        pddRealDetail[0].type === 'expense' &&
+        pddRealDetail[0].merchant === '植护百货日用旗舰店' &&
+        pddRealDetail[0].amount === 28.42 &&
+        pddRealDetail[0].category === '居家日用'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

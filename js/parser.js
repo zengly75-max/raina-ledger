@@ -336,7 +336,9 @@ function normalizeChineseNumbers(str) {
 
 function truncateDetailBottom(lines) {
   const cutIdx = lines.findIndex((l) =>
-    /^(?:安心权益|食无忧|号码保护|常见问题|猜你喜欢|为您推荐|更多好物|忘记备注)/.test(l)
+    /^(?:安心权益|食无忧|号码保护|常见问题|猜你喜欢|为您推荐|更多好物|忘记备注|商品快照|查看更多订单|拼单即将同步)/.test(
+      l
+    )
   );
   return cutIdx > 0 ? lines.slice(0, cutIdx) : lines;
 }
@@ -345,7 +347,7 @@ function isActionArrowLine(line) {
   const left = String(line || '').split(/[>＞›❯》]/)[0].trim();
   if (!left || left.length < 2) return true;
   if (/(?:^\d+张|\d+张\s*$)/.test(left)) return true;
-  return /(?:查看详情|查看全部|换货进度|确认收货\d*天|写评价|面料质感|评价一下|收支分析|收支统计|申请售后|联系商家)/.test(
+  return /(?:查看详情|查看全部|换货进度|确认收货\d*天|写评价|面料质感|评价一下|收支分析|收支统计|申请售后|申请退款|联系商家|7天价保|7天无理由|超时赔付|未发货秒退|退货包运费|发生交易争议)/.test(
     left
   ) || /^(?:全部|更多|去评价|评价|商品详情|订单详情)$/.test(left);
 }
@@ -353,7 +355,8 @@ function isActionArrowLine(line) {
 function cleanMerchantTitle(rawTitle) {
   return String(rawTitle || '')
     .replace(/^(?:扫二维码付款-给|二维码收付款-给|转账-转给|闪购\s+)/, '')
-    .replace(/(?:抖音旗舰|蜂鸟准时达|准时达|美团专送|骑手正赶往商家|直播|山直播|品牌|自营)+/g, '')
+    .replace(/(?:抖音旗舰|品牌认证|蜂鸟准时达|准时达|美团专送|骑手正赶往商家|直播|山直播|品牌|自营)+/g, '')
+    .replace(/(旗舰店)\s*旗舰店\s*$/g, '$1')
     .replace(/[（(]音\s*$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -368,10 +371,12 @@ function scoreMerchantCandidate(line, idx, lines, paymentStatusIdx) {
   if (!/[\u4e00-\u9fa5a-zA-Z]{2,}/.test(clean)) return -999;
 
   if (
-    /^(?:支付成功|付款成功|退款通知|完成|交易完成|交易关闭|已完成|已收货|待收货|待发货|待评价|待付款|已付款|商家已发货|等待确认收货|等等确认收货|随单购买|价格明细|订单信息|订单号|备注|联系不上时|放门口|接受预订|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|生活服务|其他|查看详情|查看全部|换货进度|申请售后|换货详情|查看物流|确认收货|再来一单|再买一单|删除订单|小问卷|评价|去评价|联系收款方|支付奖励|服务推荐|去看看)$/.test(
+    /^(?:支付成功|付款成功|退款通知|完成|交易完成|交易关闭|已完成|已收货|待收货|待发货|待评价|待付款|已付款|商家已发货|等待确认收货|等等确认收货|随单购买|价格明细|订单信息|订单号|备注|联系不上时|放门口|接受预订|餐饮美食|投资理财|文化休闲|交通出行|日用百货|服饰美容|生活服务|其他|查看详情|查看全部|换货进度|申请售后|申请退款|分享商品|联系商家|换货详情|查看物流|确认收货|再来一单|再买一单|删除订单|小问卷|评价|去评价|联系收款方|支付奖励|服务推荐|去看看)$/.test(
       clean
     ) ||
-    /来自汽水音乐|来自抖音|领\d+积分|查看此银行卡余额/.test(clean)
+    /来自汽水音乐|来自抖音|领\d+积分|查看此银行卡余额|7天价保|7天无理由|超时赔付|未发货秒退|退货包运费|承诺后天送达|打包中/.test(
+      clean
+    )
   ) {
     return -999;
   }
@@ -731,20 +736,26 @@ export function parseNotificationBatch(text) {
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
+  // 单笔订单详情页（含唯一订单号/实付/打包中/商品快照等）严禁被页面内的“>”服务标签切碎
+  const isStrongSingleOrderDetail =
+    /(?:订单编号|订单号|商品快照|查看更多订单|打包中\s*承诺|正在召唤骑士|安心权益)/.test(cleanedInput);
+
   // 2A. 识别美团/抖音多笔订单卡片列表（严格排除“换货进度> / 1张> / 查看详情> / 写评价>”等中部按钮条）
   const orderHeaderIndices = [];
-  lines.forEach((l, idx) => {
-    const nextLine = lines[idx + 1] || '';
-    const hasArrowHead = /[>＞›❯》]/.test(l) && !isActionArrowLine(l) && /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(cleanMerchantTitle(l.split(/[>＞›❯》]/)[0]));
-    const hasStatusHead =
-      /\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(l) &&
-      scoreMerchantCandidate(l.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''), 0, lines, -1) > 0;
-    const hasBranchHead = /[（(][^）)]{2,8}店[）)]/.test(l) && !/[¥￥]/.test(l);
-    const nextIsOrderSub = /^(?:接受预订|交易完成|交易关闭|已完成)/.test(nextLine) && !/[¥￥\d]/.test(l);
-    if (hasArrowHead || hasStatusHead || hasBranchHead || nextIsOrderSub) {
-      orderHeaderIndices.push(idx);
-    }
-  });
+  if (!isStrongSingleOrderDetail) {
+    lines.forEach((l, idx) => {
+      const nextLine = lines[idx + 1] || '';
+      const hasArrowHead = /[>＞›❯》]/.test(l) && !isActionArrowLine(l) && /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(cleanMerchantTitle(l.split(/[>＞›❯》]/)[0]));
+      const hasStatusHead =
+        /\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/.test(l) &&
+        scoreMerchantCandidate(l.replace(/\s+(?:已完成|已收货|待收货|交易完成|交易关闭)$/, ''), 0, lines, -1) > 0;
+      const hasBranchHead = /[（(][^）)]{2,8}店[）)]/.test(l) && !/[¥￥]/.test(l);
+      const nextIsOrderSub = /^(?:接受预订|交易完成|交易关闭|已完成)/.test(nextLine) && !/[¥￥\d]/.test(l);
+      if (hasArrowHead || hasStatusHead || hasBranchHead || nextIsOrderSub) {
+        orderHeaderIndices.push(idx);
+      }
+    });
+  }
   if (orderHeaderIndices.length >= 2) {
     const orderBlocks = [];
     for (let i = 0; i < orderHeaderIndices.length; i += 1) {

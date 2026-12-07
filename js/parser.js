@@ -594,7 +594,7 @@ export function parseNotificationText(text) {
 
   // 提取商户名称（兼容截屏 OCR 多行、单行通知及口语语音句子）
   let merchant = '';
-  const labeledMatch = raw.match(/(?:收款方|商户|商家|交易对方)[:：\s]+([^\n\r]{2,24})/);
+  const labeledMatch = raw.match(/(?:收款方|商户|商家|交易对方)[:：]\s*([^\n\r]{2,24})/);
   if (labeledMatch && labeledMatch[1]) {
     merchant = labeledMatch[1].trim();
   }

@@ -21,8 +21,21 @@ const state = {
   analysis: null,
   privacyMode: false,
   searchQuery: '',
-  filterType: 'all'
+  filterType: 'all',
+  learnedRules: {}
 };
+
+function applyLearnedRule(rec) {
+  if (!rec || !state.learnedRules) return rec;
+  const key = String(rec.merchant || '').trim().toLowerCase();
+  const rule = state.learnedRules[key];
+  if (!rule) return rec;
+  return {
+    ...rec,
+    merchant: rule.merchant || rec.merchant,
+    category: rule.category || rec.category
+  };
+}
 
 function fmtMoney(val) {
   return `¥${Number(val || 0).toFixed(2)}`;
@@ -472,7 +485,7 @@ async function handleShortcutUrlParams() {
     }
   } else if (action === 'parse') {
     const text = params.get('text') || '';
-    const recs = parseNotificationBatch(text);
+    const recs = parseNotificationBatch(text).map(applyLearnedRule);
     if (recs.length > 0) {
       const { inserted, skipped } = await bulkInsertWithDedup(recs);
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -491,8 +504,21 @@ async function handleShortcutUrlParams() {
       switchTab('import');
       const smartInput = document.getElementById('smartTextInput');
       if (smartInput) smartInput.value = text;
+      // 识别不到金额时，尽力将能抓取的商户/渠道预填到下方手动记一笔表单中
+      const merchantEl = document.getElementById('manualMerchant');
+      const channelEl = document.getElementById('manualChannel');
+      const guessedMerchant = text.match(/(?:收款方全称|收款方|商户|商家)[:：\s]+([^\n\r]{2,20})/);
+      if (merchantEl && guessedMerchant && guessedMerchant[1]) {
+        merchantEl.value = guessedMerchant[1].trim();
+      }
+      if (channelEl) {
+        if (/花呗/.test(text)) channelEl.value = '花呗';
+        else if (/银行|储蓄卡|信用卡/.test(text)) channelEl.value = '银行卡';
+        else if (/微信/.test(text)) channelEl.value = '微信支付';
+        else if (/支付宝/.test(text)) channelEl.value = '支付宝';
+      }
       const preview = text.trim() ? text.trim().slice(0, 80) : '（空内容）';
-      showToast(`⚠️ 未识别到消费金额，已将原文填入下方框内方便查看：${preview}`, 7000);
+      showToast(`⚠️ 未识别到消费金额，已将原文及部分信息预填到下方，补填金额即可保存：${preview}`, 7000);
       return;
     }
   }
@@ -621,9 +647,15 @@ function bindEvents() {
       note
     };
     await putRecord(updated);
+    // 在本地记住用户的商户改名与分类习惯
+    const oldKey = String(oldRec.merchant || '').trim().toLowerCase();
+    if (oldKey && (oldRec.merchant !== merchant || oldRec.category !== category)) {
+      state.learnedRules[oldKey] = { merchant, category };
+      await setSetting('learnedRules', state.learnedRules);
+    }
     document.getElementById('editModal').classList.add('hidden');
     await refreshData();
-    showToast('✅ 修改已保存');
+    showToast('✅ 修改已保存，已记住该商户分类习惯');
   });
 
   // CSV 账单导入
@@ -650,7 +682,7 @@ function bindEvents() {
   // 粘贴文本智能记账（支持多条批量识别与自动去重）
   document.getElementById('smartParseBtn').addEventListener('click', async () => {
     const textarea = document.getElementById('smartTextInput');
-    const recs = parseNotificationBatch(textarea.value);
+    const recs = parseNotificationBatch(textarea.value).map(applyLearnedRule);
     if (recs.length === 0) {
       alert('未识别到有效消费或退款金额，请检查文本格式（如：在瑞幸消费38.5元）。');
       return;
@@ -736,6 +768,7 @@ async function init() {
   }
 
   state.privacyMode = Boolean(await getSetting('privacyMode', false));
+  state.learnedRules = (await getSetting('learnedRules', {})) || {};
   document.body.classList.toggle('privacy-mode', state.privacyMode);
   document.getElementById('privacyIcon').textContent = state.privacyMode ? '🙈' : '👁️';
 

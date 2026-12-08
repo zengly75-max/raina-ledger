@@ -434,6 +434,18 @@
         meiyijiaPayMsg[0].channel === '银行卡'
     );
 
+    const realIosOcr4Yuan = parseNotificationBatch(
+      '10:281\n支付时间\n2026-12-08 09:38:54\n付款方式\n建设银行储蓄卡（1516）＞\n商品说明\n美宜佳粵40819店\n支付奖励\n立即领取10积分\n收单机构\n支付宝支付科技有限公司\n收款方全称\n广东美宜佳便利店有限公司\n账单管理\n已解锁“日用百货“贴纸，去兑换好礼\n账单分类\n日用百货＞\n标签\n请选择＞\n为您推荐\n軍便利店＋\n计入收支\n备注\n添加＞\n账单详情\n全部账单\n广东美宜佳便利店有限公司\n-4.00\n交易成功\n更多～'
+    );
+    assert(
+      '真实iOS OCR原文(账单管理在-4.00上方)：准确识别广东美宜佳便利店有限公司 4.00',
+      realIosOcr4Yuan.length === 1 &&
+        realIosOcr4Yuan[0].merchant === '广东美宜佳便利店有限公司' &&
+        realIosOcr4Yuan[0].amount === 4 &&
+        realIosOcr4Yuan[0].channel === '银行卡' &&
+        realIosOcr4Yuan[0].time === '09:38'
+    );
+
     document.getElementById('summary').textContent = `测试完成：通过 ${passed} 项，失败 ${failed} 项。`;
     window.__TEST_SUMMARY__ = { passed, failed };
   </script>

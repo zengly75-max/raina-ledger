@@ -336,7 +336,7 @@ function normalizeChineseNumbers(str) {
 
 function truncateDetailBottom(lines) {
   const cutIdx = lines.findIndex((l) =>
-    /^(?:安心权益|食无忧|号码保护|常见问题|猜你喜欢|为您推荐|更多好物|忘记备注|商品快照|查看更多订单|拼单即将同步)/.test(
+    /^(?:安心权益|食无忧|号码保护|常见问题|猜你喜欢|更多好物|忘记备注|商品快照|查看更多订单|拼单即将同步)/.test(
       l
     )
   );

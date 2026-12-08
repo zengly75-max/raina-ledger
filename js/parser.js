@@ -588,6 +588,7 @@ export function parseNotificationText(text) {
   if (/花呗/.test(raw)) channel = '花呗';
   else if (/美团月付/.test(raw)) channel = '美团月付';
   else if (/抖音月付|抖支付/.test(raw)) channel = '抖音月付';
+  else if (/储蓄卡|信用卡|银行卡/.test(raw)) channel = '银行卡';
   else if (/微信|零钱/.test(raw)) channel = '微信支付';
   else if (/支付宝|余额宝/.test(raw)) channel = '支付宝';
   else if (/Apple\s*Pay|云闪付/i.test(raw)) channel = 'Apple Pay';
@@ -598,6 +599,14 @@ export function parseNotificationText(text) {
   const labeledMatch = raw.match(/(?:收款方|商户|商家|交易对方)[:：]\s*([^\n\r]{2,24})/);
   if (labeledMatch && labeledMatch[1]) {
     merchant = labeledMatch[1].trim();
+  }
+  // 账单详情页的强锚点：“收款方全称 / 商户全称”下一行就是真实商户名
+  if (!merchant) {
+    const anchorLines = raw.split(/\r?\n/).map((l) => l.trim());
+    const ai = anchorLines.findIndex((l) => /^(?:收款方全称|收款方|商户全称|商户名称|交易对方)$/.test(l));
+    if (ai >= 0 && anchorLines[ai + 1] && /[\u4e00-\u9fa5a-zA-Z]{2,}/.test(anchorLines[ai + 1])) {
+      merchant = anchorLines[ai + 1];
+    }
   }
 
   // 检查是否为多行截屏 OCR（排除时间点、日期、信号栏、状态词）
@@ -739,7 +748,7 @@ export function parseNotificationBatch(text) {
 
   // 单笔订单详情页（含唯一订单号/实付/打包中/商品快照等）严禁被页面内的“>”服务标签切碎
   const isStrongSingleOrderDetail =
-    /(?:订单编号|订单号|商品快照|查看更多订单|打包中\s*承诺|正在召唤骑士|安心权益)/.test(cleanedInput);
+    /(?:订单编号|订单号|商品快照|查看更多订单|打包中\s*承诺|正在召唤骑士|安心权益|收款方全称|商品说明|收单机构)/.test(cleanedInput);
 
   // 2A. 识别美团/抖音多笔订单卡片列表（严格排除“换货进度> / 1张> / 查看详情> / 写评价>”等中部按钮条）
   const orderHeaderIndices = [];
